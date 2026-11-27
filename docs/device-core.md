@@ -51,6 +51,13 @@ gets the `device_logs` tool and the 4 KB console log ring (the PSU prints throug
 `-Wl,--wrap=esp_panic_handler`) is shown in `psu_info`. Details, sizes and what 0.3.0 cannot do yet (OTA `force`, the `dev` channel):
 `esp32-implementation-notes.md` "fw 0.4.2" and `ota.md`.
 
+## fw 0.4.3: esp-device-core 0.5.0
+
+The pin moved to `419b8e8` (0.5.0): `ota_update` takes `force` (the PSU's `PsuOtaApi` passes it through), the console `ota status` shows the rejected
+versions, `dev` is selectable when the product opts in (the PSU does in `esp32c3-bench` only), the runtime registers `identify` and accepts the LED kind
+in `DeviceBoard` (the PSU's LED stays "none" by default, configurable by `PSU_LED_PIN` / `PSU_LED_KIND`), and it lowers the WiFi TX power to 11 dBm
+during OTA downloads (library default, kept). Details: `esp32-implementation-notes.md` "fw 0.4.3" and `ota.md`.
+
 ## Known differences
 
 - The binary grew by 33,072 B (1,589,824 -> 1,622,896, +2.1%) and static RAM shrank by 80 B (49,272 -> 49,192): the generic layers use virtual functions, `std::function` hooks and the registry, which

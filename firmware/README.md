@@ -27,10 +27,14 @@ tools/sim_transcript.py   drives the sim binary through every tool (see below)
 ## Build and test
 
 ```sh
-pio test -e native         # all host unit tests (Unity), 671 cases here (incl. `test_public`, the publication check) + the library's own (esp-device-core: pio test -e native there)
+pio test -e native         # all host unit tests (Unity), 684 cases here (incl. `test_public`, the publication check) + the library's own (esp-device-core: pio test -e native there)
 pio run  -e sim            # host stdio MCP server against the simulated supply
 pio run  -e esp32c3        # firmware (first run downloads the pioarduino toolchain, ~1 GB)
+pio test -e native-ota     # the OTA glue against the real esp-fleet-ota state machine (needs OpenSSL), 13 cases
 ```
+
+The ESP envs pin the platform to the exact pioarduino release **55.03.312** (`platformio.ini`, `env:esp32c3`); never use the moving
+`.../releases/download/stable/...` URL, which since 61.04.00 lacks `mbedtls/sha256.h` (a native test refuses it).
 
 The `esp32c3` environment uses the **pioarduino** platform (Arduino-ESP32 3.x), which needs **PlatformIO Core >= 6.2.0**. With an older Core (e.g. Homebrew 6.1.x) install a newer one in a venv: `python3 -m venv .venv && .venv/bin/pip install platformio`.
 Run tests non-interactively (`pio test -e native < /dev/null`) when scripting; a stray tty read makes PlatformIO stop the test process (SIGTTIN).
@@ -40,10 +44,10 @@ Run tests non-interactively (`pio test -e native < /dev/null`) when scripting; a
 pio run -e esp32c3 -t upload        # USB (native USB-CDC on the C3)
 pio device monitor                  # console, 115200
 ```
-After the first flash the unit has **no configuration** and opens a setup WiFi (see Provisioning). LAN push OTA (ArduinoOTA) works only if you set an `ota_password`. **Signed pull OTA from `fw.huynle.com` (fw 0.4.0+):** `ota status|check|update <version>` on the console or the `ota_status` / `ota_check` / `ota_update` tools; automatic checks are off by default (`set ota_auto off|check|install`). Releasing, signing and the rollback test: `../docs/ota.md`. `pio run -e esp32c3-rollbacktest` builds the deliberately failing self-test image (never publish it to `stable`); `pio run -e esp32c3-bench` builds the bench flavour (same firmware today, see `../docs/ota.md` "Bench build"); `pio test -e native-ota` runs the integration test against the real library (needs OpenSSL).
+After the first flash the unit has **no configuration** and opens a setup WiFi (see Provisioning). LAN push OTA (ArduinoOTA) works only if you set an `ota_password`. **Signed pull OTA from `fw.huynle.com` (fw 0.4.0+):** `ota status|check|update <version>` on the console or the `ota_status` / `ota_check` / `ota_update` tools; automatic checks are off by default (`set ota_auto off|check|install`). Releasing, signing and the rollback test: `../docs/ota.md`. `pio run -e esp32c3-rollbacktest` builds the deliberately failing self-test image (never publish it to `stable`); `pio run -e esp32c3-bench` builds the bench flavour (production firmware plus the OTA channel `dev` and the dev signing key `esp-fleet-ota-dev`; never ship it to units in the field; release gate `../scripts/check_dev_key.sh`, see `../docs/ota.md` "Bench build" and "Release checklist"); `ota update <version> force` / `ota_update {"version":...,"force":true}` retries a version that rolled back here (still refused while the output is on, a job runs or a lease is active); `pio test -e native-ota` runs the integration test against the real library (needs OpenSSL).
 
 ### Hardware
-UART1 RX=GPIO4, TX=GPIO5 (change in `include/config.h`), 3.3 V logic; a level shifter/isolator sits between the ESP and the supply TTL. Button = GPIO9 (BOOT on most C3 boards, active low); status LED optional (`PSU_LED_PIN`, default off).
+UART1 RX=GPIO4, TX=GPIO5 (change in `include/config.h`), 3.3 V logic; a level shifter/isolator sits between the ESP and the supply TTL. Button = GPIO9 (BOOT on most C3 boards, active low); status / `identify` LED optional, build flags only: `PSU_LED_PIN` (default -1 = none: the controller board's LED is unknown, so `identify` answers "no LED on this board") and `PSU_LED_KIND` (`LedKind::ActiveHigh` default, `LedKind::ActiveLow`, `LedKind::Ws2812`). On an ESP32-C3-DevKitM-1 (WS2812 on GPIO 8) add `-DPSU_LED_PIN=8 -DPSU_LED_KIND=LedKind::Ws2812` to the env's `build_flags`. Power the controller from its own 5 V supply rather than the supply's CON1 +5 V: that rail sagged during a 1.6 MB OTA download (the firmware lowers the WiFi TX power to 11 dBm during downloads as a mitigation, `../docs/ota.md`).
 
 ## Provisioning (one binary, any site)
 
@@ -55,7 +59,7 @@ All site configuration (WiFi, gateway, tunnel token, MQTT, limits) is stored in 
 4. Re-opening the AP on a configured unit: hold the button 5 s, or type `portal`. It stays open 600 s. If WiFi does not connect within 180 s of boot the AP opens automatically for 600 s so credentials can be corrected.
 5. Factory reset: hold the button 15 s, or `factory-reset CONFIRM <device_name>` on the console. The verified OFF sequence runs first; the setup PIN is regenerated.
 
-Console (USB-CDC, 115200): `help`, `status`, `show`, `set <key> <value>`, `save`, `wifi <ssid> [pass]`, `gateway <host> [port]`, `token <mgt_...>`, `mqtt <host> [port] [user] [pass]`, `mqtt off`, `name <n>`, `limits <vmax> <imax> [pmax]`, `ota status`, `ota check`, `ota update <version>`, `pin`, `portal`, `reboot`, `factory-reset`. Quote values containing spaces. Secrets typed on the console are never echoed or logged. Changes are RAM-only until `save`; `reboot` applies them.
+Console (USB-CDC, 115200): `help`, `status`, `show`, `set <key> <value>`, `save`, `wifi <ssid> [pass]`, `gateway <host> [port]`, `token <mgt_...>`, `mqtt <host> [port] [user] [pass]`, `mqtt off`, `name <n>`, `limits <vmax> <imax> [pmax]`, `ota status`, `ota check [force]`, `ota update <version> [force]`, `identify [seconds]`, `pin`, `portal`, `reboot`, `factory-reset`. Quote values containing spaces. Secrets typed on the console are never echoed or logged. Changes are RAM-only until `save`; `reboot` applies them.
 
 Runtime limits (max voltage/current/power/lease) cannot exceed the compile-time ceilings (`PSU_ABS_MAX_VSET_CV` **125 V**, `PSU_ABS_MAX_ISET_CA` **22 A**, `PSU_ABS_MAX_POWER_W` **1500 W**, lease 3600 s); since v0.3.0 the **default caps equal the ceilings**. A unit provisioned earlier keeps its stored values (20 V / 5 A, no silent migration); raise them at the console: `limits 125 22 1500`, then `save` and `reboot` (or `set max_vset_cv 12500`, `set max_iset_ca 2200`, `set max_power_w 1500`). On top of the caps the device refuses a V-SET above the live input limit 0.95 x Vin - 1 V (`vin_limited`) and any V-SET x I-SET above `max_power_w` (`over_power`). **Lethal voltages are reachable remotely: use a USB isolator if a computer is connected while the output can exceed 60 V.** the controller re-clamps on its own. Protection limits can only be **tightened** remotely (`psu_set_protection`); raising is possible only on the supply's front panel (or in a development build with `-DPSU_ALLOW_PROTECTION_RAISE=1`). Full details: `../docs/esp32-provisioning.md`.
 
@@ -77,7 +81,7 @@ mcp-gateway tunnel --gateway https://<gateway-host> --token "$MCP_GATEWAY_TUNNEL
 # by hand:
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | ./.pio/build/sim/program
 ```
-Since fw 0.4.2 the firmware also serves `device_logs` (recent console lines) and reports a crash of the previous boot in `psu_info.last_crash` (`../docs/ota.md` "Crash record and device logs").
+Since fw 0.4.2 the firmware also serves `device_logs` (recent console lines) and reports a crash of the previous boot in `psu_info.last_crash` (`../docs/ota.md` "Crash record and device logs"); since fw 0.4.3 also `identify` (the sim has no LED, so it answers `blinking:false`).
 
 One JSON-RPC message per line on stdin, one response per line on stdout (notifications produce no output). Options: `--load OHMS | --no-load | --battery CELLS,AH,SOC[,R]` (a lithium pack with an OCV curve 3.0-4.2 V/cell, for `psu_charge`), `--vset V`, `--iset A`, `--ovp V`, `--ocp A`, `--output-on` (exercises boot-lease adoption), `--vin V` (input voltage, default 19.5 V: the simulated converter limits its output to 0.95 x Vin - 1 V; `--ideal` turns that off), `--max-power W`, `--mqtt-dump` (prints the online/telemetry/status MQTT payloads the firmware would publish, with and without `t`, then exits), `--speed N` (simulated time N times faster, so a charge that takes minutes runs in seconds), `--allow-protection-raise`.
 

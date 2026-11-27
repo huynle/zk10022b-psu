@@ -212,3 +212,46 @@ library, plus esp-fleet-ota's rejected list); flash 1,539,435 -> 1,563,057 B; `f
 **Tests:** `native` 667/667 (was 651), `native-ota` 12/12 (was 11).
 
 **Needs hardware:** the panic hook and RTC record, `device_logs` through the gateway, the identity keys on the broker, the rejected list after a real rollback.
+
+
+## fw 0.4.3: force, the bench flavour (dev channel + dev key), identify, platform pin
+
+Library pins: esp-device-core `419b8e8` (0.5.0), esp-fleet-ota `ecf7793` (code identical to `80a45a7`, adds `keys/esp-fleet-ota-dev-v1.pem`).
+Platform pinned to pioarduino `55.03.312` for every ESP env. Safety behaviour, limits (125 V / 22 A / 1500 W, the Vin limit), leases, cutoffs,
+jobs, the OTA refusal rules (output on / job / lease) and the NVS layout are unchanged; `test_registry` still loads the 0.4.1 flash image and
+writes it back identically.
+
+- **Platform pin**: the moving pioarduino `stable` URL resolved to 61.04.00, which lacks `mbedtls/sha256.h`, so an unpinned clean build failed.
+  `env:esp32c3` now names the 55.03.312 zip (bench and rollbacktest extend it); `test_every_esp32_env_pins_the_platform_release` refuses the
+  `stable` URL and an override in the derived envs.
+- **`force`** (esp-device-core D18): `IOtaApi::check(bool force)` / `update(const char*, bool force)` gained the flag, so `PsuOtaApi` overrides both
+  and passes `force` through unchanged (0.4.2 could not: the 0.3.0 interface had no flag, and `ota_update` refused the property with `-32602`).
+  `ota_update {"version","force"}`: `force` optional boolean, default false. The PSU policy (`PsuOtaHooks::canUpdateNow`) runs on the forced path
+  too, so a forced update is still refused while the output is on, a job runs or a lease is active. `PsuOtaApi` keeps naming the version in the
+  `rejected` detail (the 0.5.0 service now answers `rejected` itself, with a generic detail). The PSU's `ota_check` / `ota_update` descriptions
+  mention `force`.
+- **Bench flavour**: `config.h` derives `PSU_BENCH_BUILD` from `PSU_BENCH_ENV` (only `env:esp32c3-bench`; setting `PSU_BENCH_BUILD` directly is an
+  `#error`). It sets `ProductProfile.allow_dev_channel` (D17) and adds the second trusted key `esp-fleet-ota-dev` v1 (`include/ota_keys.h`, PEM
+  verbatim from esp-fleet-ota `ecf7793`, fingerprint `d9601240...392b`). The production table is unchanged (one key). `test_ota` compiles the
+  key table of both flavours in a subprocess (one test binary can only be one flavour: `kOtaKeys` is an inline variable, two definitions would be an
+  ODR violation), computes the fingerprint from the embedded PEM and compares the PEM with the library's file. `scripts/check_dev_key.sh` checks
+  the built images (release checklist in `ota.md`).
+- **identify / LED**: `DeviceBoard{PSU_BUTTON_PIN, kPsuLed.pin, 15000, kPsuLed.kind}` (`lib/psu_core/psu_board.h`); `PSU_LED_PIN` stays -1 (the
+  controller board's LED is unknown) and `PSU_LED_KIND` (a `LedKind`, default `ActiveHigh`) is new. An ESP32-C3-DevKitM-1: `-DPSU_LED_PIN=8
+  -DPSU_LED_KIND=LedKind::Ws2812`. The sim registers `identify` like the device runtime does (no LED: `blinking:false`).
+- **OTA TX power** (D20): library default kept, 11 dBm during the download. Reason: the controller has been powered from the supply's CON1 +5 V,
+  which sagged during a 1.6 MB download; the real fix is a separate 5 V supply. Not overridden in `ProductProfile`.
+- **Versions**: 0.4.3; the rollback test image is `0.4.4-rollbacktest`.
+- **Duplicate esp-fleet-ota checkout** (as in 0.4.2): esp-device-core 0.5.0's `library.json` depends on esp-fleet-ota `80a45a7`, the PSU pins `ecf7793`,
+  so PlatformIO installs both (`.pio/libdeps/<env>/esp-fleet-ota` = `ecf7793`, `esp-fleet-ota@src-...` = `80a45a7`). `src/` of the two is identical
+  (`diff -r`), and the link uses the project's copy (`fota_rejected.cpp.o` from `.../esp-fleet-ota/` in `firmware.map`). Pinning `80a45a7` instead would
+  remove the second copy but not carry the published dev key file the bench key is copied from.
+
+**Sizes** (pioarduino 55.03.312, `esp32c3`): static RAM 54,272 -> 54,448 B (+176); flash 1,563,057 -> 1,573,105 B (+10,048: identify, the TX power
+guard, force); `firmware.bin` 1,652,368 -> 1,664,176 B (+11,808), headroom in the 1,966,080 B OTA slot 301,904 B. `esp32c3-bench` 1,664,400 B
+(+224: the dev key and its table entry), `esp32c3-rollbacktest` 1,664,208 B. **Goldens:** only `tools/list` changed (15,856 -> 16,176 B): the `force`
+property of `ota_update` and two descriptions (structural diff of the sim against main ee09cdf: same tools, order, annotations and other schemas;
+the sim additionally lists `identify` after `device_logs`, as the device does).
+
+**Needs hardware:** a forced update of a real rolled-back version, the `dev` channel against a real dev manifest signed with the dev key, the TX power
+change during a download (and whether 11 dBm keeps a unit on CON1 +5 V alive), `identify` on a board with an LED.
