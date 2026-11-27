@@ -72,7 +72,7 @@ re-signed or re-hosted:
   `ota status` shows the same list;
 - a newer release is offered and installs as usual, and a confirmed install forgets every remembered version <= the installed one.
 
-**Retrying on purpose: `force` (fw 0.4.3, esp-device-core 0.5.0 D18).** `ota_update {"version":"<v>","force":true}` (console:
+**Retrying on purpose: `force` (fw 0.4.3, esp-device-core 0.5.1 D18).** `ota_update {"version":"<v>","force":true}` (console:
 `ota update <v> force`; `ota check force` names the rejected version the server offers) installs a remembered version anyway. `force` is an
 optional boolean, default **false**; the PSU's wrapper (`PsuOtaApi`, `lib/psu_core/ota_logic.cpp`) passes it unchanged to the runtime's OTA
 service, which passes it to the library's `update(version, force)`. It skips **only** the `rejected` refusal:
@@ -203,7 +203,7 @@ Optional second case (the 180 s deadline): publish a normal build and `ota_updat
 `-DPSU_BENCH_ENV=1`, for units on the bench. `include/config.h` turns the marker into `PSU_BENCH_BUILD`, and exactly two things hang on it:
 
 1. **Channel `dev` can be selected** (`set ota_channel dev`, `save`, `reboot`): `registerPsuProduct()` sets
-   `ProductProfile.allow_dev_channel = PSU_BENCH_BUILD` (esp-device-core 0.5.0 D17). The manifest is then
+   `ProductProfile.allow_dev_channel = PSU_BENCH_BUILD` (esp-device-core 0.5.1 D17). The manifest is then
    `https://fw.huynle.com/zk10022b-psu/esp32c3/dev/manifest.json`. A production build refuses `dev` everywhere: the console answers
    "not available in this build", validation says `ota_channel: must be stable or beta`, and a `dev` stored in NVS by a bench image flashed
    earlier is used as `stable` for that boot (console line `[config] warning: stored ota_channel 'dev' is not available in this build; using stable`;
@@ -234,7 +234,7 @@ Every ESP env builds with `platform = https://github.com/pioarduino/platform-esp
 failed without any change in this repository (esp-device-core D19). A native test (`test_every_esp32_env_pins_the_platform_release`) fails if
 the `stable` URL comes back. Bump the pin deliberately, with a full test run and a hardware check.
 
-## WiFi TX power during the download (fw 0.4.3, esp-device-core 0.5.0 D20)
+## WiFi TX power during the download (fw 0.4.3, esp-device-core 0.5.1 D20)
 
 While a pull OTA download runs, the runtime lowers the WiFi TX power to **11 dBm** (the library default; the PSU keeps it, `ota_tx_power_dbm` is
 not changed) and restores the previous value if the download ends without a reboot. Console lines (and `device_logs`):
@@ -245,7 +245,7 @@ radio's transmit peaks are the largest current draw of a download. Less TX power
 separate, adequate 5 V supply for the controller. A lower power also means less range: a unit far from its access point downloads more slowly
 or fails (and then retries like any failed download). Whether 11 dBm keeps a unit on CON1 alive is not verified yet (needs hardware).
 
-## Finding a unit: `identify` (fw 0.4.3, esp-device-core 0.5.0)
+## Finding a unit: `identify` (fw 0.4.3, esp-device-core 0.5.1)
 
 The runtime registers the MCP tool `identify {seconds?: 1..60, default 10}` and the console `identify [seconds]`: the LED blinks three fast
 blinks and a pause, and the console prints `[identify] <device_id> <device_name> for <n> s`. The ZK10022B controller board's LED is not known,

@@ -656,7 +656,7 @@ void test_rollbacktest_version_is_a_newer_prerelease_that_is_never_a_release() {
 void test_library_is_pinned_to_the_exact_commit() {
     std::string env = iniSection(readFile("platformio.ini"), "env");
     TEST_ASSERT_TRUE(has(env, "https://github.com/huynle/esp-fleet-ota.git#ecf779377e5a232b3ecf6b68fea16140a3db7100"));
-    TEST_ASSERT_TRUE(has(readFile("platformio.ini"), "\n[device_core]\nlib = https://github.com/huynle/esp-device-core.git#419b8e8c894970deb02880f9af6ad698ce58b16d\n"));
+    TEST_ASSERT_TRUE(has(readFile("platformio.ini"), "\n[device_core]\nlib = https://github.com/huynle/esp-device-core.git#5e13e26d19281f6fbdf28ffd47b9cc353f61c15d\n"));
 }
 // The pioarduino `stable` URL moves (61.04.00 lacks mbedtls/sha256.h): every ESP env builds with the exact 55.03.312 release (esp-device-core D19).
 void test_every_esp32_env_pins_the_platform_release() {

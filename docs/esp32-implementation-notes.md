@@ -216,7 +216,7 @@ library, plus esp-fleet-ota's rejected list); flash 1,539,435 -> 1,563,057 B; `f
 
 ## fw 0.4.3: force, the bench flavour (dev channel + dev key), identify, platform pin
 
-Library pins: esp-device-core `419b8e8` (0.5.0), esp-fleet-ota `ecf7793` (code identical to `80a45a7`, adds `keys/esp-fleet-ota-dev-v1.pem`).
+Library pins: esp-device-core `5e13e26` (0.5.1), esp-fleet-ota `ecf7793` (code identical to `80a45a7`, adds `keys/esp-fleet-ota-dev-v1.pem`).
 Platform pinned to pioarduino `55.03.312` for every ESP env. Safety behaviour, limits (125 V / 22 A / 1500 W, the Vin limit), leases, cutoffs,
 jobs, the OTA refusal rules (output on / job / lease) and the NVS layout are unchanged; `test_registry` still loads the 0.4.1 flash image and
 writes it back identically.
@@ -242,7 +242,7 @@ writes it back identically.
 - **OTA TX power** (D20): library default kept, 11 dBm during the download. Reason: the controller has been powered from the supply's CON1 +5 V,
   which sagged during a 1.6 MB download; the real fix is a separate 5 V supply. Not overridden in `ProductProfile`.
 - **Versions**: 0.4.3; the rollback test image is `0.4.4-rollbacktest`.
-- **Duplicate esp-fleet-ota checkout** (as in 0.4.2): esp-device-core 0.5.0's `library.json` depends on esp-fleet-ota `80a45a7`, the PSU pins `ecf7793`,
+- **Duplicate esp-fleet-ota checkout** (as in 0.4.2): esp-device-core 0.5.1's `library.json` depends on esp-fleet-ota `80a45a7`, the PSU pins `ecf7793`,
   so PlatformIO installs both (`.pio/libdeps/<env>/esp-fleet-ota` = `ecf7793`, `esp-fleet-ota@src-...` = `80a45a7`). `src/` of the two is identical
   (`diff -r`), and the link uses the project's copy (`fota_rejected.cpp.o` from `.../esp-fleet-ota/` in `firmware.map`). Pinning `80a45a7` instead would
   remove the second copy but not carry the published dev key file the bench key is copied from.
