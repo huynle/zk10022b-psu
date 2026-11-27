@@ -171,6 +171,8 @@ void registerPsuProduct() {
     p.portal_title = "PSU setup";
     p.nvs_namespace = "psucfg";
     p.ota_update_note = "output must be off";
+    p.allow_dev_channel = PSU_BENCH_BUILD != 0;   // channel `dev` only in the bench image (esp32c3-bench); production refuses it everywhere
+    // ota_tx_power_dbm stays the library default (11 dBm during the download, docs/ota.md "TX power during the download")
     p.portal = &kPortalFields;
     p.commands.push_back({"limits", "  limits <vmax> <imax>              runtime caps in volts / amps (<= 30 V / 10 A)\n", &limitsCommand});
     registerSettings(r);

@@ -47,10 +47,10 @@ public:
 // The OTA service behind ota_status / ota_check / ota_update, with the longest values the real one can produce.
 class FakeOta : public IOtaApi {
 public:
-    OtaCallResult check() override {
+    OtaCallResult check(bool) override {
         OtaCallResult c; c.ok = true; c.code = "none"; c.update_available = true; strcpy(c.available, "10.20.30-rollbacktest.1234567890"); return c;
     }
-    OtaCallResult update(const char*) override { OtaCallResult c; c.ok = true; c.code = "started"; strcpy(c.available, "10.20.30-rollbacktest.1234567890"); return c; }
+    OtaCallResult update(const char*, bool) override { OtaCallResult c; c.ok = true; c.code = "started"; strcpy(c.available, "10.20.30-rollbacktest.1234567890"); return c; }
     size_t statusJson(char* out, size_t cap) const override {
         static const char kWorst[] =
             "{\"current_version\":\"10.20.30-rollbacktest.1234567890\",\"running_slot\":\"app1\",\"state\":\"pending_verify\","
@@ -190,7 +190,10 @@ void test_budget_initialize() { expectBudget("initialize", rpc("initialize", "{\
 // fw 0.4.2 changed ONE golden: tools/list, where only the descriptions of ota_status, ota_check and ota_update grew (they explain the
 // `rejected` versions, esp-fleet-ota D23; 15536 -> 15856 B). Verified with a structural JSON diff of the sim's tools/list against main 5edf133
 // (fw 0.4.1): same tools, order, schemas and annotations; device_logs is added by the device runtime, not by this server, so it is not here.
-static const size_t TOOLS_LIST_BYTES = 15856;
+// fw 0.4.3 changed ONE golden: tools/list (15856 -> 16176 B): ota_update gained the optional boolean `force` (default false, esp-device-core
+// 0.5.0) and the PSU's ota_check / ota_update descriptions explain it. Verified with a structural JSON diff of the sim's tools/list against main
+// ee09cdf (fw 0.4.2): same tools, order, annotations and other schemas. identify (like device_logs) is added by the device runtime, not here.
+static const size_t TOOLS_LIST_BYTES = 16176;
 // The goldens pin everything EXCEPT the firmware version string: it is normalised to the version the goldens were captured
 // with ("0.3.0"), so a version bump does not need new hashes while any other change still does.
 static std::string normaliseVersion(std::string b) {
@@ -213,7 +216,7 @@ static void expectGolden(const char* name, const std::string& req, size_t len, u
     TEST_ASSERT_EQUAL_MESSAGE(len, body.size(), msg);
     TEST_ASSERT_TRUE_MESSAGE(fnv1a(body) == hash, msg);
 }
-void test_golden_tools_list() { expectGolden("tools/list", rpc("tools/list"), 15856, 0xe2b637ee4b8efdd1ull); }
+void test_golden_tools_list() { expectGolden("tools/list", rpc("tools/list"), 16176, 0xc00a1cdf86f35415ull); }
 void test_golden_recent_samples() { expectGolden("samples200", callReq("psu_recent_samples", "{\"count\":200}"), 10598, 0x08497443013c7e95ull); }
 void test_golden_status() { expectGolden("status", callReq("psu_status"), 1350, 0x0fcb8cc68e79859dull); }
 void test_golden_limits() { expectGolden("limits", callReq("psu_limits"), 2206, 0xb8e1a1b3c7e12229ull); }

@@ -49,14 +49,16 @@ private:
 };
 
 // ---- what the PSU's OTA tools see -------------------------------------------------------------------------------------------
-// The runtime's OtaService, plus what esp-device-core 0.3.0 does not show of esp-fleet-ota's rejected-version memory (D23): the list in
-// ota_status ("rejected", only when not empty) and a `rejected` refusal for ota_update of a version that failed on this unit before.
+// The runtime's OtaService, plus the PSU's wording around esp-fleet-ota's rejected-version memory (D23): the list in ota_status ("rejected",
+// only when not empty; esp-device-core 0.5.0 adds it itself, then this adds nothing) and a `rejected` refusal for ota_update of a version
+// that failed on this unit before. `force` (esp-device-core D18) is passed through unchanged to the service: it skips only the library's
+// `rejected` refusal; the PSU policy (output on, job, lease) and every library check still apply.
 class PsuOtaApi : public IOtaApi {
 public:
     using RejectedFn = std::function<const fota::RejectedVersions*()>;   // null / empty: nothing remembered
     PsuOtaApi(IOtaApi& inner, RejectedFn rejected) : inner_(inner), rejected_(std::move(rejected)) {}
-    OtaCallResult check() override;
-    OtaCallResult update(const char* version) override;
+    OtaCallResult check(bool force = false) override;
+    OtaCallResult update(const char* version, bool force = false) override;
     size_t statusJson(char* out, size_t cap) const override;
     OtaOverview overview() const override { return inner_.overview(); }
 private:

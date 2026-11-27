@@ -7,6 +7,7 @@
 #include <vector>
 #include "config.h"
 #include "fota_io.h"
+#include "fota_rejected.h"
 #include "fota_result.h"
 #include "ota_logic.h"
 
@@ -25,6 +26,8 @@ struct FakeOtaEngine : IOtaEngine {
     uint32_t progress = 0, total = 0;
     bool rolledBack = false;
     std::string lastUpdateVersion;
+    bool lastUpdateForce = false;
+    const fota::RejectedVersions* rejected = nullptr;   // like the library: an offer of a remembered version is refused unless forced
 
     int count(const char* s) const { int n = 0; for (auto& c : calls) n += c == s; return n; }
     void record(const char* s) { calls.push_back(s); if (onCall) onCall(s); }
@@ -45,18 +48,21 @@ struct FakeOtaEngine : IOtaEngine {
     fota::Reason check() override {
         record("check");
         lastCheck = checkResult;
-        if (checkResult != fota::Reason::none) { shown.clear(); return checkResult; }
+        if (lastCheck == fota::Reason::none && rejected && rejected->contains(availableVersion.c_str())) lastCheck = fota::Reason::rejected;
+        if (lastCheck != fota::Reason::none) { shown.clear(); state = fota::State::idle; return lastCheck; }
         shown = availableVersion;
         state = fota::State::available;
         return fota::Reason::none;
     }
-    fota::Reason update(const char* version) override {
+    fota::Reason update(const char* version, bool force) override {
         record("update");
         lastUpdateVersion = version ? version : "";
+        lastUpdateForce = force;
         if (busyState(state)) return fota::Reason::busy;
         auto refuse = [&](fota::Reason r) { last.kind = fota::ResultKind::refused; last.reason = r; return r; };
         if (updateResult != fota::Reason::none) return refuse(updateResult);
         if (lastUpdateVersion != availableVersion) return refuse(fota::Reason::version_mismatch);
+        if (!force && rejected && rejected->contains(availableVersion.c_str())) return refuse(fota::Reason::rejected);
         char why[64];
         if (hooks && !hooks->canUpdateNow(why, sizeof why)) return refuse(fota::Reason::device_refused);
         if (hooks) hooks->onBeforeUpdate();
@@ -64,7 +70,7 @@ struct FakeOtaEngine : IOtaEngine {
         return fota::Reason::none;
     }
     fota::OtaStatus status() const override {
-        return fota::OtaStatus{PSU_FW_VERSION, slot.c_str(), state, last, shown.c_str(), lastCheck, progress, total, false, 0};
+        return fota::OtaStatus{PSU_FW_VERSION, slot.c_str(), state, last, shown.c_str(), lastCheck, progress, total, false, 0, rejected};
     }
     fota::State currentState() const override { return state; }
 };

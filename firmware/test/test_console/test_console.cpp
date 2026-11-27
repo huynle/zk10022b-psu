@@ -237,10 +237,11 @@ void test_ota_command_passes_status_check_and_exact_update_to_the_host() {
     TEST_ASSERT_EQUAL_MESSAGE(0, host.reboots, "the console never reboots by itself: the library does after the download");
 }
 void test_ota_command_rejects_missing_or_extra_arguments_before_the_host_is_asked() {
-    for (const char* bad : {"ota", "ota bogus", "ota status now", "ota check 0.4.1", "ota update", "ota update latest now", "ota update 0.4.1 0.4.2", "ota update \"\""}) {
+    for (const char* bad : {"ota", "ota bogus", "ota status now", "ota status force", "ota check 0.4.1", "ota check force force", "ota update",
+                            "ota update force", "ota update latest now", "ota update 0.4.1 0.4.2", "ota update 0.4.1 force now", "ota update \"\""}) {
         std::string r = run(bad);
         TEST_ASSERT_TRUE_MESSAGE(isErr(r), bad);
-        TEST_ASSERT_TRUE_MESSAGE(has(r, "ota status|check|update <version>"), bad);
+        TEST_ASSERT_TRUE_MESSAGE(has(r, "ota status|check [force]|update <version> [force]"), bad);
     }
     TEST_ASSERT_EQUAL_MESSAGE(0, (int)host.otaCalls.size(), "nothing reached the OTA service");
     TEST_ASSERT_TRUE(has(run("ota update"), "exact"));

@@ -4,6 +4,8 @@
 #include <unity.h>
 #include <ArduinoJson.h>
 #include <cstdlib>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -15,6 +17,9 @@
 #include "fota_signature.h"
 #include "ota_keys.h"
 #include "ota_logic.h"
+#include "device_config.h"
+#include "psu_board.h"
+#include "edc/config_registry.h"
 
 void setUp() {}
 void tearDown() {}
@@ -315,10 +320,134 @@ void test_key_table_has_exactly_the_one_vault_key() {
     TEST_ASSERT_FALSE_MESSAGE(has(h, "PRIVATE"), "public keys only");
 }
 
+// ================================================================ trusted keys per build flavour
+// The dev key (esp-fleet-ota-dev v1, esp-fleet-ota keys/esp-fleet-ota-dev-v1.pem at ecf7793) is trusted ONLY by esp32c3-bench.
+static const char kDevKeyFingerprint[] = "d9601240ee1ad5c40bebc0a4487f803360aceb53c2547ba007785c5e94aa392b";
+static const char kFotaSrc[] = ".pio/libdeps/native/esp-fleet-ota/src";            // the project's pin (ecf7793)
+static const char kFotaDevPem[] = ".pio/libdeps/native/esp-fleet-ota/keys/esp-fleet-ota-dev-v1.pem";
+struct Flavour { int bench = -1; std::vector<std::string> keys; std::string devPem, devFp; bool built = false; };
+// Builds include/ota_keys.h + config.h into a tiny host program with the given flags and reads back what it trusts: the native tests are
+// one flavour (production), so the other one is compiled separately.
+static Flavour keyTableOf(const char* flags) {
+    char dir[] = "/tmp/psu_keys_XXXXXX";
+    TEST_ASSERT_NOT_NULL(mkdtemp(dir));
+    const std::string d = dir;
+    {
+        std::ofstream f(d + "/dump.cpp");
+        f << "#include <cstdio>\n#include \"ota_keys.h\"\nint main() {\n"
+             "  printf(\"bench %d\\n\", (int)PSU_BENCH_BUILD);\n"
+             "  for (size_t i = 0; i < kOtaKeyCount; i++) printf(\"key %s %u %zu %d\\n\", kOtaKeys[i].key_id, (unsigned)kOtaKeys[i].key_version,"
+             " kOtaKeys[i].public_key_len, (int)(kOtaKeys[i].public_key_len == __builtin_strlen((const char*)kOtaKeys[i].public_key)));\n"
+             "#if PSU_BENCH_BUILD\n  printf(\"devfp %s\\n\", kOtaKeyEspFleetOtaDevV1Fingerprint);\n  fputs(kOtaKeyEspFleetOtaDevV1Pem, stderr);\n#endif\n"
+             "  return 0;\n}\n";
+    }
+    Flavour fl;
+    const std::string cc = "c++ -std=gnu++17 -Wall -Wextra -Werror -I include -I " + std::string(kFotaSrc) + " " + flags + " " + d + "/dump.cpp -o " + d + "/dump";
+    fl.built = std::system((cc + " > /dev/null 2>&1").c_str()) == 0;
+    if (fl.built && std::system((d + "/dump > " + d + "/out 2> " + d + "/pem").c_str()) == 0) {
+        std::istringstream out(readFile((d + "/out").c_str()));
+        std::string w;
+        while (out >> w) {
+            if (w == "bench") out >> fl.bench;
+            else if (w == "key") { std::string id, ver, len, ok; out >> id >> ver >> len >> ok; fl.keys.push_back(id + " v" + ver + (ok == "1" ? "" : " BADLEN")); }
+            else if (w == "devfp") out >> fl.devFp;
+        }
+        fl.devPem = readFile((d + "/pem").c_str());
+    }
+    std::system(("rm -rf " + d).c_str());
+    return fl;
+}
+void test_production_flavour_trusts_only_the_release_key() {
+    TEST_ASSERT_EQUAL(0, PSU_BENCH_BUILD);                                        // the native tests ARE the production flavour
+    TEST_ASSERT_EQUAL(1, (int)kOtaKeyCount);
+    TEST_ASSERT_TRUE(fota::findTrustedKey("esp-fleet-ota-dev", 1, kOtaKeys, kOtaKeyCount) == nullptr);
+    Flavour p = keyTableOf("");
+    TEST_ASSERT_TRUE_MESSAGE(p.built, "ota_keys.h compiles on its own");
+    TEST_ASSERT_EQUAL(0, p.bench);
+    TEST_ASSERT_EQUAL(1, (int)p.keys.size());
+    TEST_ASSERT_EQUAL_STRING("esp-fleet-ota v1", p.keys[0].c_str());
+    TEST_ASSERT_EQUAL_STRING("", p.devPem.c_str());
+}
+void test_bench_flavour_also_trusts_the_dev_key_copied_verbatim_with_its_pinned_fingerprint() {
+    Flavour b = keyTableOf("-DPSU_BENCH_ENV=1");
+    TEST_ASSERT_TRUE(b.built);
+    TEST_ASSERT_EQUAL(1, b.bench);
+    TEST_ASSERT_EQUAL(2, (int)b.keys.size());
+    TEST_ASSERT_EQUAL_STRING("esp-fleet-ota v1", b.keys[0].c_str());              // the release key stays first and unchanged
+    TEST_ASSERT_EQUAL_STRING("esp-fleet-ota-dev v1", b.keys[1].c_str());          // vault version 1: signatures "vault:v1:..."
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(kDevKeyFingerprint, pemFingerprint(b.devPem.c_str()).c_str(), "SHA-256 of the DER computed from the embedded PEM");
+    TEST_ASSERT_EQUAL_STRING(kDevKeyFingerprint, b.devFp.c_str());
+    const std::string lib = readFile(kFotaDevPem);
+    TEST_ASSERT_TRUE_MESSAGE(!lib.empty(), kFotaDevPem);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(lib.c_str(), b.devPem.c_str(), "byte for byte the PEM esp-fleet-ota publishes");
+    std::string h = readFile("include/ota_keys.h");
+    TEST_ASSERT_TRUE_MESSAGE(has(h, kDevKeyFingerprint), "the fingerprint is written next to the key");
+}
+void test_the_dev_channel_and_the_dev_key_hang_on_the_same_bench_marker() {
+    std::string c = readFile("lib/psu_core/device_config.cpp");
+    TEST_ASSERT_TRUE(has(c, "p.allow_dev_channel = PSU_BENCH_BUILD != 0;"));
+    std::string h = readFile("include/ota_keys.h");
+    TEST_ASSERT_TRUE(has(h, "#if PSU_BENCH_BUILD"));
+    TEST_ASSERT_FALSE_MESSAGE(has(h, "PSU_BENCH_ENV"), "only config.h reads the env marker");
+    std::string k = readFile("include/config.h");
+    TEST_ASSERT_TRUE(has(k, "#ifdef PSU_BENCH_ENV\n#define PSU_BENCH_BUILD 1"));
+    int direct = std::system("c++ -std=gnu++17 -fsyntax-only -x c++ -I include -DPSU_BENCH_BUILD=1 include/config.h > /dev/null 2>&1");
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(0, direct, "PSU_BENCH_BUILD cannot be set around the env marker");
+}
+// scripts/check_dev_key.sh: the release-checklist gate on the BUILT images (docs/ota.md). Its needles must be the embedded dev key.
+static int checkDevKey(const std::string& mode, const std::string& file) {
+    int r = std::system(("sh ../scripts/check_dev_key.sh " + mode + " '" + file + "' > /dev/null 2>&1").c_str());
+    return WIFEXITED(r) ? WEXITSTATUS(r) : -1;
+}
+void test_dev_key_image_check_finds_the_key_in_a_binary_and_its_absence() {
+    Flavour b = keyTableOf("-DPSU_BENCH_ENV=1");
+    char tmpl[] = "/tmp/psu_devkey_XXXXXX";
+    TEST_ASSERT_NOT_NULL(mkdtemp(tmpl));
+    const std::string d = tmpl;
+    { std::ofstream f(d + "/with.bin", std::ios::binary); f << std::string("\x00\x01\xe9junk", 7) << b.devPem << std::string("\x00\xff", 2); }
+    { std::ofstream f(d + "/without.bin", std::ios::binary); f << std::string("\x00\x01\xe9junk", 7) << kOtaKeyEspFleetOtaV1Pem << std::string("\x00\xff", 2); }
+    TEST_ASSERT_EQUAL(0, checkDevKey("--absent", d + "/without.bin"));
+    TEST_ASSERT_EQUAL(1, checkDevKey("--absent", d + "/with.bin"));
+    TEST_ASSERT_EQUAL(0, checkDevKey("--present", d + "/with.bin"));
+    TEST_ASSERT_EQUAL(1, checkDevKey("--present", d + "/without.bin"));
+    TEST_ASSERT_EQUAL_MESSAGE(2, checkDevKey("--absent", d + "/missing.bin"), "a missing image is an error, never a pass");
+    TEST_ASSERT_EQUAL(2, checkDevKey("--bogus", d + "/with.bin"));
+    std::system(("rm -rf " + d).c_str());
+}
+
+// ================================================================ the status / identify LED (esp-device-core 0.5.0 DeviceBoard.ledKind)
+// The ZK10022B controller board's LED is unknown: no LED by default, so `identify` answers "no LED on this board". A board that has one
+// is described with build flags only, e.g. ESP32-C3-DevKitM-1: -DPSU_LED_PIN=8 -DPSU_LED_KIND=LedKind::Ws2812 (docs/ota.md, README).
+static int compileBoard(const char* flags, const char* asserts) {
+    char tmpl[] = "/tmp/psu_led_XXXXXX";
+    TEST_ASSERT_NOT_NULL(mkdtemp(tmpl));
+    const std::string d = tmpl;
+    { std::ofstream f(d + "/led.cpp"); f << "#include \"psu_board.h\"\n" << asserts << "\n"; }
+    int r = std::system(("c++ -std=gnu++17 -fsyntax-only -I include -I lib/psu_core -I .pio/libdeps/native/esp-device-core/src "
+                         "-I .pio/libdeps/native/ArduinoJson/src " + std::string(flags) + " " + d + "/led.cpp > /dev/null 2>&1").c_str());
+    std::system(("rm -rf " + d).c_str());
+    return r;
+}
+void test_the_led_defaults_to_none_and_is_configurable_by_build_flags() {
+    TEST_ASSERT_EQUAL(-1, kPsuLed.pin);
+    TEST_ASSERT_TRUE(kPsuLed.kind == LedKind::ActiveHigh);
+    TEST_ASSERT_EQUAL(0, compileBoard("", "static_assert(kPsuLed.pin == -1 && kPsuLed.kind == LedKind::ActiveHigh, \"default\");"));
+    TEST_ASSERT_EQUAL(0, compileBoard("-DPSU_LED_PIN=8 -DPSU_LED_KIND=LedKind::Ws2812",
+                                      "static_assert(kPsuLed.pin == 8 && kPsuLed.kind == LedKind::Ws2812, \"devkitm-1\");"));
+    TEST_ASSERT_EQUAL(0, compileBoard("-DPSU_LED_PIN=2 -DPSU_LED_KIND=LedKind::ActiveLow",
+                                      "static_assert(kPsuLed.pin == 2 && kPsuLed.kind == LedKind::ActiveLow, \"active low\");"));
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(0, compileBoard("-DPSU_LED_PIN=8 -DPSU_LED_KIND=7", ""), "the kind is a LedKind, not a number");
+    // the runtime gets exactly this, and no env claims an LED the controller board may not have
+    TEST_ASSERT_TRUE(has(readFile("src/main.cpp"), "DeviceBoard{PSU_BUTTON_PIN, kPsuLed.pin, 15000, kPsuLed.kind}"));
+    TEST_ASSERT_FALSE(has(readFile("platformio.ini"), "-DPSU_LED_PIN"));
+    TEST_ASSERT_FALSE(has(readFile("platformio.ini"), "-DPSU_LED_KIND"));
+}
+
 // ================================================================ rejected versions (esp-fleet-ota D23) through PsuOtaApi
 struct RejRig : Rig {
     fota::RejectedVersions rej;
     PsuOtaApi api{svc, [this]() { return &rej; }};
+    RejRig() { eng.rejected = &rej; }                        // the engine (like the library) knows the same list
 };
 void test_ota_status_lists_the_rejected_versions_only_when_there_are_some() {
     RejRig r;
@@ -388,8 +517,10 @@ void test_ota_update_of_a_version_that_failed_here_is_refused_as_rejected() {
     TEST_ASSERT_EQUAL_STRING("rejected", u.code);
     TEST_ASSERT_TRUE_MESSAGE(strstr(u.detail, "0.4.3") != nullptr, u.detail);
     TEST_ASSERT_EQUAL_MESSAGE(0, r.eng.count("update"), "nothing reached the library");
-    OtaCallResult other = r.api.update("0.4.4");              // not remembered: the service's own answer
-    TEST_ASSERT_EQUAL_STRING("no_update_available", other.code);
+    OtaCallResult other = r.api.update("0.4.4");              // not remembered: the service's own answer (esp-device-core 0.5.0: the last
+    TEST_ASSERT_EQUAL_STRING("rejected", other.code);         // check was refused as rejected, retry only with force)
+    TEST_ASSERT_TRUE_MESSAGE(strstr(other.detail, "force") != nullptr, other.detail);
+    TEST_ASSERT_EQUAL(0, r.eng.count("update"));
 }
 void test_ota_update_passes_everything_else_through_unchanged() {
     RejRig r;
@@ -406,10 +537,92 @@ void test_ota_update_passes_everything_else_through_unchanged() {
     TEST_ASSERT_EQUAL_STRING("started", u.code);
     TEST_ASSERT_EQUAL_STRING("version_required", r.api.update("").code);
 }
-// esp-device-core 0.3.0 knows only stable|beta: no build of this firmware can fetch a dev manifest (docs/ota.md "Bench build").
-void test_no_build_fetches_the_dev_channel_yet() {
-    TEST_ASSERT_EQUAL_STRING("", otaManifestUrl("esp32c3", "dev").c_str());
+
+// ================================================================ force (esp-device-core 0.5.0 D18): PsuOtaApi passes it through
+// A version newer than the running one, remembered as rolled back here, offered again by the server.
+static void offerRejected(RejRig& r, const char* v) { r.eng.availableVersion = v; r.rej.add(v); }
+void test_ota_check_with_force_names_the_rejected_offer_and_never_makes_it_available() {
+    RejRig r;
+    offerRejected(r, "9.9.9");
+    OtaCallResult plain = r.api.check();
+    TEST_ASSERT_FALSE(plain.ok);
+    TEST_ASSERT_EQUAL_STRING("rejected", plain.code);
+    TEST_ASSERT_EQUAL_STRING("", plain.rejected_offer);
+    OtaCallResult c = r.api.check(true);
+    TEST_ASSERT_FALSE(c.ok);
+    TEST_ASSERT_FALSE(c.update_available);
+    TEST_ASSERT_EQUAL_STRING("rejected", c.code);
+    TEST_ASSERT_EQUAL_STRING("9.9.9", c.rejected_offer);
+    TEST_ASSERT_EQUAL(0, r.eng.count("update"));
+}
+void test_ota_update_with_force_retries_a_rejected_version_and_reaches_the_library_forced() {
+    RejRig r;
+    offerRejected(r, "9.9.9");
+    OtaCallResult plain = r.api.update("9.9.9");             // default: no force, still refused
+    TEST_ASSERT_FALSE(plain.ok);
+    TEST_ASSERT_EQUAL_STRING("rejected", plain.code);
+    OtaCallResult u = r.api.update("9.9.9", true);
+    TEST_ASSERT_TRUE_MESSAGE(u.ok, u.code);
+    TEST_ASSERT_EQUAL_STRING("started", u.code);
+    TEST_ASSERT_TRUE(u.forced);
+    r.svc.tick(1);                                           // the download starts from the loop
+    TEST_ASSERT_EQUAL(1, r.eng.count("update"));
+    TEST_ASSERT_TRUE_MESSAGE(r.eng.lastUpdateForce, "force reached the library's update()");
+    TEST_ASSERT_EQUAL_STRING("9.9.9", r.eng.lastUpdateVersion.c_str());
+    TEST_ASSERT_TRUE(r.eng.state == fota::State::downloading);
+}
+void test_ota_update_force_defaults_to_false() {
+    RejRig r;
+    r.eng.availableVersion = "9.9.8";
+    TEST_ASSERT_TRUE(r.api.check().ok);
+    OtaCallResult u = r.api.update("9.9.8");
+    TEST_ASSERT_TRUE(u.ok);
+    TEST_ASSERT_FALSE(u.forced);
+    r.svc.tick(1);
+    TEST_ASSERT_EQUAL(1, r.eng.count("update"));
+    TEST_ASSERT_FALSE(r.eng.lastUpdateForce);
+}
+void test_forced_update_is_still_refused_while_the_output_is_on_a_job_runs_or_a_lease_is_active() {
+    const char* reasons[] = {"output_on", "job_running", "lease_active"};
+    for (int i = 0; i < 3; i++) {
+        RejRig r;
+        offerRejected(r, "9.9.9");
+        r.dev.out = i == 0; r.dev.job = i == 1; r.dev.lease = i == 2;
+        OtaCallResult u = r.api.update("9.9.9", true);
+        TEST_ASSERT_FALSE_MESSAGE(u.ok, reasons[i]);
+        TEST_ASSERT_EQUAL_STRING("device_refused", u.code);
+        TEST_ASSERT_EQUAL_STRING(reasons[i], u.detail);
+        r.svc.tick(1);
+        TEST_ASSERT_EQUAL_MESSAGE(0, r.eng.count("update"), reasons[i]);
+        TEST_ASSERT_EQUAL_MESSAGE(0, r.dev.count("output_off"), "force never switches a running output off by itself");
+    }
+}
+// Two remembered versions: the service cannot tell which one the server offers (D18), so the library's own forced re-check decides,
+// and it refuses anything but the exact manifest version. Nothing is downloaded.
+void test_forced_update_of_a_version_the_server_does_not_offer_is_refused() {
+    RejRig r;
+    offerRejected(r, "9.9.9");
+    r.rej.add("9.9.7");                                      // remembered, but not what the server offers now
+    OtaCallResult one = r.api.update("1.0.0", true);         // not remembered and not offered: refused by the service itself
+    TEST_ASSERT_FALSE(one.ok);
+    TEST_ASSERT_EQUAL_STRING("version_mismatch", one.code);
+    r.api.update("9.9.7", true);
+    r.svc.tick(1);
+    TEST_ASSERT_TRUE(r.eng.state != fota::State::downloading);
+    TEST_ASSERT_TRUE(r.eng.last.reason == fota::Reason::version_mismatch);
+    TEST_ASSERT_EQUAL(0, r.dev.count("output_off"));
+}
+// esp-device-core 0.5.0 (D17): `dev` is a known channel name, but only a build whose product opts in may SELECT it. The native tests are the
+// production flavour (no PSU_BENCH_ENV): dev is refused by the console / validation and a stored dev falls back to stable.
+void test_the_production_flavour_cannot_select_the_dev_channel() {
+    registerPsuProduct();
+    TEST_ASSERT_EQUAL(0, PSU_BENCH_BUILD);
+    TEST_ASSERT_FALSE_MESSAGE(deviceRegistry().profile().allow_dev_channel, "only esp32c3-bench opts in");
     TEST_ASSERT_FALSE(otaChannelValid("dev"));
+    TEST_ASSERT_FALSE(otaChannelValid("dev", deviceRegistry().profile().allow_dev_channel));
+    TEST_ASSERT_EQUAL_STRING("stable", otaEffectiveChannel("dev", deviceRegistry().profile().allow_dev_channel));
+    TEST_ASSERT_TRUE(otaChannelValid("beta", false));
+    TEST_ASSERT_EQUAL_STRING("https://fw.huynle.com/zk10022b-psu/esp32c3/dev/manifest.json", otaManifestUrl("esp32c3", "dev").c_str());   // a name, not a choice
 }
 
 // ================================================================ lints of build files and sources
@@ -419,10 +632,10 @@ static std::string iniSection(const std::string& ini, const std::string& name) {
     size_t b = ini.find("\n[", a + 1);
     return ini.substr(a, b == std::string::npos ? std::string::npos : b - a);
 }
-void test_firmware_version_is_semver_0_4_2() {
+void test_firmware_version_is_semver_0_4_3() {
     fota::SemVer v;
     TEST_ASSERT_TRUE_MESSAGE(fota::parseSemVer(PSU_FW_VERSION, v), "the library refuses every check with running_version_invalid otherwise");
-    TEST_ASSERT_EQUAL_STRING("0.4.2", PSU_FW_VERSION);
+    TEST_ASSERT_EQUAL_STRING("0.4.3", PSU_FW_VERSION);
 }
 void test_rollbacktest_version_is_a_newer_prerelease_that_is_never_a_release() {
     std::string ini = readFile("platformio.ini");
@@ -436,13 +649,31 @@ void test_rollbacktest_version_is_a_newer_prerelease_that_is_never_a_release() {
     TEST_ASSERT_TRUE_MESSAGE(fota::compareVersions(ver.c_str(), PSU_FW_VERSION, cmp), ver.c_str());
     TEST_ASSERT_TRUE_MESSAGE(cmp > 0, "must be newer than the running release so the library accepts it");
     TEST_ASSERT_TRUE(has(ver, "rollbacktest"));
+    TEST_ASSERT_EQUAL_STRING("0.4.4-rollbacktest", ver.c_str());
     fota::SemVer sv; fota::parseSemVer(ver.c_str(), sv);
     TEST_ASSERT_TRUE_MESSAGE(sv.pre[0] != 0, "a prerelease, so it can never be mistaken for a real release");
 }
 void test_library_is_pinned_to_the_exact_commit() {
     std::string env = iniSection(readFile("platformio.ini"), "env");
-    TEST_ASSERT_TRUE(has(env, "https://github.com/huynle/esp-fleet-ota.git#80a45a7d3cb0c281dea305f20bb149ac5272a534"));
-    TEST_ASSERT_TRUE(has(readFile("platformio.ini"), "\n[device_core]\nlib = https://github.com/huynle/esp-device-core.git#0097ccc906c07ef16d2e7c6a8b5207f427f65746\n"));
+    TEST_ASSERT_TRUE(has(env, "https://github.com/huynle/esp-fleet-ota.git#ecf779377e5a232b3ecf6b68fea16140a3db7100"));
+    TEST_ASSERT_TRUE(has(readFile("platformio.ini"), "\n[device_core]\nlib = https://github.com/huynle/esp-device-core.git#419b8e8c894970deb02880f9af6ad698ce58b16d\n"));
+}
+// The pioarduino `stable` URL moves (61.04.00 lacks mbedtls/sha256.h): every ESP env builds with the exact 55.03.312 release (esp-device-core D19).
+void test_every_esp32_env_pins_the_platform_release() {
+    std::string ini = readFile("platformio.ini");
+    TEST_ASSERT_FALSE_MESSAGE(has(ini, "releases/download/stable/"), "a moving platform URL");
+    TEST_ASSERT_TRUE(has(iniSection(ini, "env:esp32c3"),
+                         "\nplatform = https://github.com/pioarduino/platform-espressif32/releases/download/55.03.312/platform-espressif32.zip\n"));
+    for (const char* env : {"env:esp32c3-rollbacktest", "env:esp32c3-bench"}) {
+        std::string sec = iniSection(ini, env);
+        TEST_ASSERT_TRUE_MESSAGE(has(sec, "extends = env:esp32c3"), env);       // inherits the pinned platform
+        TEST_ASSERT_FALSE_MESSAGE(has(sec, "platform"), env);                   // and does not override it
+    }
+    for (const char* env : {"env:native", "env:native-ota", "env:sim"}) TEST_ASSERT_TRUE_MESSAGE(has(iniSection(ini, env), "\nplatform = native\n"), env);
+    // no other env may appear without a platform decision: every [env:...] is one of the six above
+    size_t n = 0;
+    for (size_t p = ini.find("\n[env:"); p != std::string::npos; p = ini.find("\n[env:", p + 1)) n++;
+    TEST_ASSERT_EQUAL(6, (int)n);
 }
 // esp-device-core's crash record (last_crash) needs the Arduino core's panic hook, which is only linked with this flag (its D15).
 void test_every_esp32_env_links_the_panic_hook() {
@@ -465,7 +696,7 @@ void test_bench_env_is_the_production_firmware_plus_the_bench_marker_only() {
     TEST_ASSERT_FALSE_MESSAGE(has(b, "PSU_FW_VERSION"), "the bench build is the same release version");
     TEST_ASSERT_FALSE(has(b, "FORCE_FAIL"));
     TEST_ASSERT_FALSE(has(b, "ROLLBACKTEST"));
-    TEST_ASSERT_FALSE_MESSAGE(has(b, "BEGIN PUBLIC KEY"), "no dev key yet (bench-key task)");
+    TEST_ASSERT_FALSE_MESSAGE(has(b, "BEGIN PUBLIC KEY"), "the dev key lives in include/ota_keys.h, behind PSU_BENCH_BUILD");
     for (const char* env : {"env", "env:native", "env:native-ota", "env:sim", "env:esp32c3", "env:esp32c3-rollbacktest"})
         TEST_ASSERT_FALSE_MESSAGE(has(iniSection(ini, env), "PSU_BENCH_ENV"), env);
 }
@@ -571,13 +802,24 @@ int main() {
     RUN_TEST(test_without_a_rejected_source_ota_status_is_the_services);
     RUN_TEST(test_ota_update_of_a_version_that_failed_here_is_refused_as_rejected);
     RUN_TEST(test_ota_update_passes_everything_else_through_unchanged);
-    RUN_TEST(test_no_build_fetches_the_dev_channel_yet);
+    RUN_TEST(test_ota_check_with_force_names_the_rejected_offer_and_never_makes_it_available);
+    RUN_TEST(test_ota_update_with_force_retries_a_rejected_version_and_reaches_the_library_forced);
+    RUN_TEST(test_ota_update_force_defaults_to_false);
+    RUN_TEST(test_forced_update_is_still_refused_while_the_output_is_on_a_job_runs_or_a_lease_is_active);
+    RUN_TEST(test_forced_update_of_a_version_the_server_does_not_offer_is_refused);
+    RUN_TEST(test_the_production_flavour_cannot_select_the_dev_channel);
     RUN_TEST(test_test_sha256_matches_the_fips_vector);
     RUN_TEST(test_trusted_key_fingerprint_is_pinned);
     RUN_TEST(test_key_table_has_exactly_the_one_vault_key);
-    RUN_TEST(test_firmware_version_is_semver_0_4_2);
+    RUN_TEST(test_production_flavour_trusts_only_the_release_key);
+    RUN_TEST(test_bench_flavour_also_trusts_the_dev_key_copied_verbatim_with_its_pinned_fingerprint);
+    RUN_TEST(test_the_dev_channel_and_the_dev_key_hang_on_the_same_bench_marker);
+    RUN_TEST(test_dev_key_image_check_finds_the_key_in_a_binary_and_its_absence);
+    RUN_TEST(test_the_led_defaults_to_none_and_is_configurable_by_build_flags);
+    RUN_TEST(test_firmware_version_is_semver_0_4_3);
     RUN_TEST(test_rollbacktest_version_is_a_newer_prerelease_that_is_never_a_release);
     RUN_TEST(test_library_is_pinned_to_the_exact_commit);
+    RUN_TEST(test_every_esp32_env_pins_the_platform_release);
     RUN_TEST(test_every_esp32_env_links_the_panic_hook);
     RUN_TEST(test_bench_env_is_the_production_firmware_plus_the_bench_marker_only);
     RUN_TEST(test_force_fail_is_reachable_only_from_the_rollbacktest_env);

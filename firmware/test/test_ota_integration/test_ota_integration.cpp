@@ -396,6 +396,37 @@ void test_a_rolled_back_version_is_remembered_and_refused_on_re_offer() {
     TEST_ASSERT_TRUE(again.writer.begun);
 }
 
+// fw 0.4.3: `force` goes through PsuOtaApi and the runtime's OtaService into the REAL library's update(version, force). It skips only the
+// rejected refusal: the PSU policy still refuses with the output on / a job / a lease, and the library still verifies everything.
+void test_force_retries_a_rejected_version_through_the_real_library_and_the_psu_policy_still_applies() {
+    Rig r(true);
+    bootPending(r);
+    r.run(500);
+    TEST_ASSERT_EQUAL_STRING("0.9.0", r.store.kv["rejected"].c_str());
+    Rig again(false);
+    again.store = r.store;
+    again.boot();
+    PsuOtaApi api(*again.svc, [&again]() { return again.lib->status().rejected; });
+    OtaCallResult c = api.check(true);
+    TEST_ASSERT_EQUAL_STRING("rejected", c.code);
+    TEST_ASSERT_EQUAL_STRING("0.9.0", c.rejected_offer);
+    TEST_ASSERT_EQUAL_STRING("rejected", api.update("0.9.0").code);          // default: not forced
+    for (int i = 0; i < 3; i++) {
+        again.dev.out = i == 0; again.dev.job = i == 1; again.dev.lease = i == 2;
+        OtaCallResult u = api.update("0.9.0", true);
+        TEST_ASSERT_EQUAL_STRING("device_refused", u.code);
+        again.run(500);
+        TEST_ASSERT_FALSE(again.writer.begun);
+    }
+    again.dev.out = again.dev.job = again.dev.lease = false;
+    OtaCallResult u = api.update("0.9.0", true);
+    TEST_ASSERT_TRUE_MESSAGE(u.ok, u.code);
+    TEST_ASSERT_TRUE(u.forced);
+    again.run(500);
+    TEST_ASSERT_TRUE_MESSAGE(again.writer.begun, "the library downloaded the forced version");
+    TEST_ASSERT_EQUAL(1, again.dev.count("output_off"));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_the_shipped_config_is_what_the_library_enforces);
@@ -410,5 +441,6 @@ int main() {
     RUN_TEST(test_a_self_test_that_never_completes_rolls_back_at_180_seconds);
     RUN_TEST(test_an_image_with_wifi_tunnel_and_link_up_is_confirmed_and_raises_the_floor);
     RUN_TEST(test_a_rolled_back_version_is_remembered_and_refused_on_re_offer);
+    RUN_TEST(test_force_retries_a_rejected_version_through_the_real_library_and_the_psu_policy_still_applies);
     return UNITY_END();
 }

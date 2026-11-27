@@ -161,7 +161,10 @@
 #define PSU_BUTTON_PIN 9            // BOOT button on most ESP32-C3 boards; active low
 #endif
 #ifndef PSU_LED_PIN
-#define PSU_LED_PIN -1              // status LED (active high); -1 = none
+#define PSU_LED_PIN -1              // status / identify LED; -1 = none (the controller board's LED is unknown; lib/psu_core/psu_board.h)
+#endif
+#ifndef PSU_LED_KIND
+#define PSU_LED_KIND LedKind::ActiveHigh   // LedKind::ActiveHigh | LedKind::ActiveLow | LedKind::Ws2812 (ESP32-C3-DevKitM-1: GPIO 8, Ws2812)
 #endif
 #ifndef PSU_AP_WINDOW_S
 #define PSU_AP_WINDOW_S 600         // how long a requested setup AP stays open
@@ -189,7 +192,7 @@
 #define PSU_BOARD "esp32-c3-devkitm-1"
 #endif
 #ifndef PSU_FW_VERSION
-#define PSU_FW_VERSION "0.4.2"      // MUST be valid semver and equal the release manifest version (esp-fleet-ota)
+#define PSU_FW_VERSION "0.4.3"      // MUST be valid semver and equal the release manifest version (esp-fleet-ota)
 #endif
 
 // ---- Signed pull OTA (esp-fleet-ota, docs/ota.md) ----
@@ -203,6 +206,17 @@
 #endif
 #if PSU_OTA_SELFTEST_FORCE_FAIL && !defined(PSU_ROLLBACKTEST_ENV)
 #error "PSU_OTA_SELFTEST_FORCE_FAIL is only allowed in env:esp32c3-rollbacktest (it also defines PSU_ROLLBACKTEST_ENV)"
+#endif
+// ---- Build flavour: esp32c3-bench is the ONLY env that defines PSU_BENCH_ENV (native lint). It differs from the production image in exactly
+// two ways, both keyed on PSU_BENCH_BUILD: the OTA channel `dev` may be selected (ProductProfile.allow_dev_channel, esp-device-core D17), and
+// the dev signing key esp-fleet-ota-dev is trusted (include/ota_keys.h). Same version, limits, self-test and NVS layout as production.
+#ifdef PSU_BENCH_BUILD
+#error "PSU_BENCH_BUILD is derived from PSU_BENCH_ENV; set -DPSU_BENCH_ENV=1 (env:esp32c3-bench only)"
+#endif
+#ifdef PSU_BENCH_ENV
+#define PSU_BENCH_BUILD 1
+#else
+#define PSU_BENCH_BUILD 0
 #endif
 // ---- Debug only. TLS certificate validation stays ON unless this is defined to 1. ----
 #ifndef PSU_TLS_INSECURE

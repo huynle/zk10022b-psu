@@ -478,13 +478,15 @@ const char* const kOtaCheckDesc =
                  "Fetch the release manifest for this device's channel from the firmware server, verify its signature and the policy checks "
                  "(product, chip, board, channel, newer, anti-downgrade, https, allowed host) and report whether an update is available. "
                  "Installs nothing and does not touch the supply. Blocks for up to about 30 s; MQTT is closed during the call. "
-                 "Code `rejected`: the offered version already failed (rolled back) on this unit, so it is not offered again; wait for a newer release.";
+                 "Code `rejected`: the offered version already failed (rolled back) on this unit, so it is not offered again; wait for a newer release, "
+                 "or retry it on purpose with ota_update force: true.";
 const char* const kOtaUpdateDesc =
                  "Install the update that ota_check found. `version` must equal that verified available version exactly (no 'latest'). "
                  "Refused while the supply output is ON, a job runs or a lease is active (switch it off first). Returns immediately with started; the "
                  "device then closes MQTT, re-verifies the manifest, downloads and verifies the image in its main loop, and reboots by itself. "
                  "Follow progress with ota_status; the tunnel drops during the reboot. If the new image cannot bring WiFi, the tunnel and the supply "
-                 "link up within 180 s it rolls back to the previous image automatically, and that version is then refused (`rejected`).";
+                 "link up within 180 s it rolls back to the previous image automatically, and that version is then refused (`rejected`). "
+                 "`force: true` retries such a version on purpose; it skips only that refusal (the output must still be off, no job, no lease).";
 const char* const kInstructions =
     "ZK10022B bench power supply. Safety is enforced on the device: voltage/current caps are rejected (not clamped), "
     "psu_output_on needs a lease and switches off automatically unless extended with psu_keepalive. "

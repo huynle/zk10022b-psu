@@ -15,6 +15,7 @@
 #include "modbus_rtu.h"
 #include "mqtt_logic.h"
 #include "ota_logic.h"
+#include "psu_board.h"
 #include "psu_controller.h"
 #include "psu_json.h"
 #include "psu_mcp_server.h"
@@ -171,7 +172,7 @@ void setup() {
                  s.v_out, s.i_out, s.fault_name, (unsigned)s.lease_remaining_s);
         return std::string(b);
     };
-    static DeviceRuntime rt(PSU_FW_VERSION, DeviceBoard{PSU_BUTTON_PIN, PSU_LED_PIN, 15000}, gStore, gBootCfg, gWorkCfg, gPortalCfg, h);
+    static DeviceRuntime rt(PSU_FW_VERSION, DeviceBoard{PSU_BUTTON_PIN, kPsuLed.pin, 15000, kPsuLed.kind}, gStore, gBootCfg, gWorkCfg, gPortalCfg, h);
     gRt = &rt;
 #if PSU_SEED_FROM_SECRETS
     rt.setup([](CoreConfig& cc) {

@@ -18,10 +18,12 @@
 #include "device_config.h"
 #include "mqtt_logic.h"
 #include "ota_logic.h"
+#include "psu_board.h"
 #include "psu_json.h"
 #include "edc/platform_info.h"
 #include "edc/log_ring.h"
 #include "edc/log_tools.h"
+#include "edc/identify.h"
 #include <cstdarg>
 #include <random>
 #include "zk_sim.h"
@@ -126,11 +128,11 @@ public:
         else shown_.clear();
         return lastCheck_;
     }
-    fota::Reason update(const char* version) override {
+    fota::Reason update(const char* version, bool force) override {   // force: skips only the rejected refusal, like the library
         if (state_ == fota::State::downloading || state_ == fota::State::verifying || state_ == fota::State::rebooting) return fota::Reason::busy;
         auto refuse = [&](fota::Reason r) { last_.kind = fota::ResultKind::refused; last_.reason = r; snprintf(last_.version, sizeof last_.version, "%s", version ? version : ""); return r; };
         if (available.empty()) return refuse(fota::Reason::no_update_available);
-        if (rejected.contains(available.c_str())) return refuse(fota::Reason::rejected);
+        if (!force && rejected.contains(available.c_str())) return refuse(fota::Reason::rejected);
         if (!version || available != version) return refuse(fota::Reason::version_mismatch);
         char why[64];
         if (!hooks_.canUpdateNow(why, sizeof why)) return refuse(fota::Reason::device_refused);
@@ -258,6 +260,10 @@ int main(int argc, char** argv) {
     static RealClock* logClock = &clock;
     gLogNowMs = []() { return logClock->nowMs(); };
     addDeviceLogsTool(mcp, gLog);                   // as DeviceRuntime::attachMcp does on the device: after the product's tools
+    // identify, as the device runtime registers it, with the PSU's board (psu_board.h: no LED unless the build flags name one)
+    static IdentifyService identify([&clock]() { return clock.nowMs(); }, [](const char* line) { simLog("%s\n", line); });
+    identify.configure(kPsuLed.pin >= 0, kPsuLed.kind, "", "psu-sim");
+    addIdentifyTool(mcp, identify);
     ctl.setBootId(std::random_device{}());
     ctl.begin();
     ota.begin(clock.nowMs());

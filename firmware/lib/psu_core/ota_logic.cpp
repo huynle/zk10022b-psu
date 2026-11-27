@@ -55,17 +55,19 @@ fota::SelfTest PsuOtaHooks::selfTest() {
 // ================================================================ PsuOtaApi
 // The library (esp-fleet-ota D23) refuses an offer of a version whose image failed its self-test or rolled back on this unit: ota_check
 // answers `rejected`, so no version is available and the service's ota_update would only say no_update_available. Say why instead.
-OtaCallResult PsuOtaApi::check() {
-    OtaCallResult c = inner_.check();
+OtaCallResult PsuOtaApi::check(bool force) {
+    OtaCallResult c = inner_.check(force);
     if (!c.ok && c.code && !strcmp(c.code, "rejected"))
         snprintf(c.detail, sizeof c.detail, "this version failed here before (rolled back)");
     return c;
 }
 
-OtaCallResult PsuOtaApi::update(const char* version) {
-    OtaCallResult u = inner_.update(version);
+OtaCallResult PsuOtaApi::update(const char* version, bool force) {
+    OtaCallResult u = inner_.update(version, force);
     const fota::RejectedVersions* rej = rejected();
-    if (!u.ok && u.code && !strcmp(u.code, "no_update_available") && version && *version && rej && rej->contains(version)) {
+    // esp-device-core 0.5.0 answers `rejected` itself (with a generic detail); 0.3.0 said no_update_available. Either way: name the version.
+    const bool refused = u.code && (!strcmp(u.code, "rejected") || (!force && !strcmp(u.code, "no_update_available")));
+    if (!u.ok && refused && version && *version && rej && rej->contains(version)) {
         u.code = "rejected";
         snprintf(u.detail, sizeof u.detail, "%.24s failed here before (rolled back)", version);
     }

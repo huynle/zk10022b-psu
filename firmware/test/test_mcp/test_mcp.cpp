@@ -1108,8 +1108,9 @@ struct FakeOta : IOtaApi {
     OtaOverview ov;
     int checks = 0, updates = 0;
     std::string lastVersion;
-    OtaCallResult check() override { checks++; return chk; }
-    OtaCallResult update(const char* v) override { updates++; lastVersion = v ? v : "<null>"; return upd; }
+    bool lastCheckForce = false, lastUpdateForce = false;
+    OtaCallResult check(bool force) override { checks++; lastCheckForce = force; return chk; }
+    OtaCallResult update(const char* v, bool force) override { updates++; lastVersion = v ? v : "<null>"; lastUpdateForce = force; return upd; }
     size_t statusJson(char* out, size_t cap) const override {
         if (status.size() + 1 > cap) return 0;
         memcpy(out, status.c_str(), status.size() + 1);
@@ -1141,11 +1142,44 @@ void test_ota_tools_are_listed_with_the_documented_schemas_and_annotations() {
     JsonObject v = up["inputSchema"]["properties"]["version"];
     TEST_ASSERT_EQUAL_STRING("string", v["type"].as<const char*>());
     TEST_ASSERT_EQUAL(32, v["maxLength"].as<int>());
-    TEST_ASSERT_EQUAL(1, up["inputSchema"]["properties"].size());
+    TEST_ASSERT_EQUAL(2, up["inputSchema"]["properties"].size());
+    JsonObject fo = up["inputSchema"]["properties"]["force"];
+    TEST_ASSERT_EQUAL_STRING("boolean", fo["type"].as<const char*>());
+    TEST_ASSERT_FALSE(fo["default"].as<bool>());
     TEST_ASSERT_EQUAL_STRING("version", up["inputSchema"]["required"][0].as<const char*>());
+    TEST_ASSERT_EQUAL_MESSAGE(1, up["inputSchema"]["required"].size(), "force is optional");
+    TEST_ASSERT_TRUE_MESSAGE(contains(up["description"].as<const char*>(), "force"), "the PSU's text explains force");
+    TEST_ASSERT_TRUE(contains(ck["description"].as<const char*>(), "force"));
     TEST_ASSERT_TRUE(contains(up["description"].as<const char*>(), "ota_check"));
     TEST_ASSERT_TRUE(contains(up["description"].as<const char*>(), "output"));        // says it refuses while the output is on
     TEST_ASSERT_TRUE(contains(up["description"].as<const char*>(), "ota_status"));    // progress is read there
+}
+void test_ota_update_passes_force_to_the_service_and_defaults_to_false() {
+    FakeOta f; S->setOta(&f);
+    f.upd.ok = true; f.upd.code = "started"; cp(f.upd.available, sizeof f.upd.available, "0.4.1");
+    Resp a; call(a, "ota_update", "{\"version\":\"0.4.1\"}");
+    okTool(a);
+    TEST_ASSERT_FALSE(f.lastUpdateForce);
+    f.upd.forced = true;
+    Resp b; call(b, "ota_update", "{\"version\":\"0.4.1\",\"force\":true}");
+    JsonObject o = okTool(b);
+    TEST_ASSERT_TRUE(f.lastUpdateForce);
+    TEST_ASSERT_EQUAL_STRING("0.4.1", f.lastVersion.c_str());
+    TEST_ASSERT_TRUE(o["forced"].as<bool>());
+    f.upd.forced = false;
+    Resp c; call(c, "ota_update", "{\"version\":\"0.4.1\",\"force\":false}");
+    okTool(c);
+    TEST_ASSERT_FALSE(f.lastUpdateForce);
+    TEST_ASSERT_EQUAL(3, f.updates);
+}
+void test_ota_update_with_force_is_still_refused_while_the_output_is_on() {
+    // The real PSU policy behind a forced update: the service refuses (device_refused, output_on) and nothing is installed.
+    FakeOta f; S->setOta(&f);
+    f.upd.ok = false; f.upd.code = "device_refused"; cp(f.upd.detail, sizeof f.upd.detail, "output_on");
+    Resp r; call(r, "ota_update", "{\"version\":\"0.4.1\",\"force\":true}");
+    JsonObject e = errTool(r);
+    TEST_ASSERT_EQUAL_STRING("device_refused", e["code"].as<const char*>());
+    TEST_ASSERT_TRUE(f.lastUpdateForce);
 }
 void test_ota_status_returns_the_service_status() {
     FakeOta f; S->setOta(&f);
@@ -1218,8 +1252,10 @@ void test_ota_update_requires_an_exact_version_argument() {
     TEST_ASSERT_EQUAL(-32602, rpcCode(c));
     Resp d; call(d, "ota_update", "{\"version\":null}");
     TEST_ASSERT_EQUAL(-32602, rpcCode(d));
-    Resp e; call(e, "ota_update", "{\"version\":\"0.4.1\",\"force\":true}");
-    TEST_ASSERT_EQUAL(-32602, rpcCode(e));
+    Resp e; call(e, "ota_update", "{\"version\":\"0.4.1\",\"force\":1}");
+    TEST_ASSERT_EQUAL_MESSAGE(-32602, rpcCode(e), "force is a boolean");
+    Resp h; call(h, "ota_update", "{\"version\":\"0.4.1\",\"bogus\":true}");
+    TEST_ASSERT_EQUAL_MESSAGE(-32602, rpcCode(h), "still no unknown properties");
     Resp g; call(g, "ota_update", "{\"version\":\"0.4.1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}");
     TEST_ASSERT_EQUAL_MESSAGE(-32602, rpcCode(g), "longer than maxLength 32");
     TEST_ASSERT_EQUAL_MESSAGE(0, f.updates, "nothing reached the service");
@@ -1380,6 +1416,8 @@ int main() {
     RUN_TEST(test_ota_check_up_to_date_is_not_an_error_but_a_failed_verification_is);
     RUN_TEST(test_ota_update_requires_an_exact_version_argument);
     RUN_TEST(test_ota_update_passes_the_exact_string_and_returns_started);
+    RUN_TEST(test_ota_update_passes_force_to_the_service_and_defaults_to_false);
+    RUN_TEST(test_ota_update_with_force_is_still_refused_while_the_output_is_on);
     RUN_TEST(test_ota_update_forwards_the_callers_version_not_a_constant);
     RUN_TEST(test_ota_update_refusals_are_tool_errors_with_the_reason);
     RUN_TEST(test_ota_tools_never_write_to_the_supply);
