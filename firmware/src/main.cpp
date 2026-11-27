@@ -4,6 +4,7 @@
 // It must never print or log the tunnel token, WiFi/MQTT/OTA passwords or the setup PIN (except the explicit console `pin` command).
 #include <Arduino.h>
 #include "config.h"
+#include "fw_version.h"   // bench builds: PSU_FW_VERSION must be X.Y.Z-dev.N
 #include <esp_random.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>

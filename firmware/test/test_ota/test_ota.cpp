@@ -2,6 +2,7 @@
 // the pinned trusted key, and lints of the build files. The REAL library state machine runs in test_ota_integration (env native-ota,
 // needs OpenSSL); here the engine is scripted (FakeOtaEngine) so every PSU-side guard can be provoked one at a time.
 #include <unity.h>
+#include "fw_version.h"
 #include <ArduinoJson.h>
 #include <cstdlib>
 #include <sys/wait.h>
@@ -693,12 +694,44 @@ void test_bench_env_is_the_production_firmware_plus_the_bench_marker_only() {
     TEST_ASSERT_TRUE(!b.empty());
     TEST_ASSERT_TRUE(has(b, "extends = env:esp32c3"));
     TEST_ASSERT_TRUE(has(b, "-DPSU_BENCH_ENV=1"));
-    TEST_ASSERT_FALSE_MESSAGE(has(b, "PSU_FW_VERSION"), "the bench build is the same release version");
+    // The bench image's version comes from the build (FW_VERSION=X.Y.Z-dev.N, set by the fleet builder or by hand), never a
+    // release version: a bench unit reporting "0.4.3" would refuse every later 0.4.3-dev.N as a downgrade.
+    TEST_ASSERT_TRUE_MESSAGE(has(b, "-DPSU_FW_VERSION=\\\"${sysenv.FW_VERSION}\\\""), "bench version from FW_VERSION");
     TEST_ASSERT_FALSE(has(b, "FORCE_FAIL"));
     TEST_ASSERT_FALSE(has(b, "ROLLBACKTEST"));
     TEST_ASSERT_FALSE_MESSAGE(has(b, "BEGIN PUBLIC KEY"), "the dev key lives in include/ota_keys.h, behind PSU_BENCH_BUILD");
     for (const char* env : {"env", "env:native", "env:native-ota", "env:sim", "env:esp32c3", "env:esp32c3-rollbacktest"})
         TEST_ASSERT_FALSE_MESSAGE(has(iniSection(ini, env), "PSU_BENCH_ENV"), env);
+}
+void test_dev_version_shape_is_checked_at_compile_time() {
+    TEST_ASSERT_TRUE(psuIsDevVersion("0.4.3-dev.1"));
+    TEST_ASSERT_TRUE(psuIsDevVersion("10.20.30-dev.123"));
+    TEST_ASSERT_FALSE(psuIsDevVersion("0.4.3"));
+    TEST_ASSERT_FALSE(psuIsDevVersion(""));
+    TEST_ASSERT_FALSE(psuIsDevVersion("0.4.3-dev"));
+    TEST_ASSERT_FALSE(psuIsDevVersion("0.4.3-dev."));
+    TEST_ASSERT_FALSE(psuIsDevVersion("0.4.3-dev.01"));
+    TEST_ASSERT_FALSE(psuIsDevVersion("0.4.3-beta.1"));
+    TEST_ASSERT_FALSE(psuIsDevVersion("0.4.3-dev.1.2"));
+    TEST_ASSERT_FALSE(psuIsDevVersion("00.4.3-dev.1"));
+    TEST_ASSERT_FALSE(psuIsDevVersion("0.4-dev.1"));
+    TEST_ASSERT_FALSE(psuIsDevVersion("0.4.3-dev.1 "));
+    static_assert(psuIsDevVersion("1.2.3-dev.4"), "usable in constant expressions");
+}
+void test_a_bench_build_without_a_dev_version_does_not_compile() {
+    const char* base = "c++ -std=gnu++17 -fsyntax-only -x c++ -I include -I lib/psu_core -DPSU_BENCH_ENV=1 ";
+    std::string probe = "#include \"config.h\"\n#include \"fw_version.h\"\nint main(){return 0;}\n";
+    std::ofstream("/tmp/psu_bench_probe.cpp") << probe;
+    auto build = [&](const std::string& def) {
+        return std::system((std::string(base) + def + " /tmp/psu_bench_probe.cpp > /dev/null 2>&1").c_str());
+    };
+    TEST_ASSERT_EQUAL_MESSAGE(0, build("-DPSU_FW_VERSION=\\\"0.4.3-dev.1\\\""), "a -dev.N version builds");
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(0, build("-DPSU_FW_VERSION=\\\"\\\""), "FW_VERSION unset (empty) must not build");
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(0, build("-DPSU_FW_VERSION=\\\"0.4.3\\\""), "a release version must not build as bench");
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(0, build(""), "the bench build has no default version");
+    // the production flavour keeps its reviewed default and any release version
+    std::string prod = "c++ -std=gnu++17 -fsyntax-only -x c++ -I include -I lib/psu_core /tmp/psu_bench_probe.cpp > /dev/null 2>&1";
+    TEST_ASSERT_EQUAL(0, std::system(prod.c_str()));
 }
 void test_force_fail_is_reachable_only_from_the_rollbacktest_env() {
     std::string ini = readFile("platformio.ini");
@@ -822,6 +855,8 @@ int main() {
     RUN_TEST(test_every_esp32_env_pins_the_platform_release);
     RUN_TEST(test_every_esp32_env_links_the_panic_hook);
     RUN_TEST(test_bench_env_is_the_production_firmware_plus_the_bench_marker_only);
+    RUN_TEST(test_dev_version_shape_is_checked_at_compile_time);
+    RUN_TEST(test_a_bench_build_without_a_dev_version_does_not_compile);
     RUN_TEST(test_force_fail_is_reachable_only_from_the_rollbacktest_env);
     RUN_TEST(test_config_h_refuses_force_fail_without_the_rollbacktest_marker_and_defaults_to_off);
     RUN_TEST(test_firmware_boards_and_rollback_override_lints);

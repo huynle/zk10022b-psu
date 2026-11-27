@@ -158,7 +158,7 @@ rolled-back release does not move it. Test on one unit first (`ota_check`, `ota_
 
 1. `pio test -e native` and `pio test -e native-ota` pass (they include `test_public` and the per-flavour key-table tests).
 2. `sh scripts/check_public.sh` exits 0 (the repository is public).
-3. Build all three images from a clean tree with the pinned platform (`pio run -e esp32c3 -e esp32c3-bench -e esp32c3-rollbacktest`).
+3. Build all three images from a clean tree with the pinned platform (`pio run -e esp32c3 -e esp32c3-rollbacktest`, and the bench image with its dev version: `FW_VERSION=X.Y.Z-dev.N pio run -e esp32c3-bench`).
 4. **Dev key gate on the built images** (from `firmware/`):
    ```sh
    sh ../scripts/check_dev_key.sh --absent  .pio/build/esp32c3/firmware.bin               # production: must NOT contain the dev key
@@ -198,6 +198,12 @@ Optional second case (the 180 s deadline): publish a normal build and `ota_updat
 180 s the unit rolls back with `self_test_timeout`.
 
 ## Bench build (`esp32c3-bench`, fw 0.4.3)
+
+**Version.** A bench image is always versioned `X.Y.Z-dev.N`, taken from the build: `FW_VERSION=0.4.3-dev.1 pio run -e esp32c3-bench`
+(the fleet builder exports the requested version). It does not compile with anything else (`lib/psu_core/fw_version.h`): a bench unit
+that reported a release version such as `0.4.3` would refuse every later `0.4.3-dev.N` as a downgrade. Bench versions only grow:
+`0.4.3-dev.1 < 0.4.3-dev.2 < 0.4.3`; after the 0.4.3 release, bench builds use `0.4.4-dev.N`. The production image keeps its
+reviewed version in `include/config.h` and ignores `FW_VERSION`.
 
 `pio run -e esp32c3-bench` builds the same firmware as `esp32c3` (same version, safety limits, self-test, NVS layout) with one marker,
 `-DPSU_BENCH_ENV=1`, for units on the bench. `include/config.h` turns the marker into `PSU_BENCH_BUILD`, and exactly two things hang on it:
