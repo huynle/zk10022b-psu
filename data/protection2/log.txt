@@ -1,0 +1,50 @@
+[05:46:43] BEFORE: 00=1200 01=336 02=0 03=0 04=0 0C=0 10=0 11=0 12=0 53=13000 54=2300
+[05:46:43] FC16 0x0053 <- [12500]  (OVP 125.00V)
+[05:46:43] FC16 0x0054 <- [2000]  (OCP 20.00A)
+[05:46:43] S1 written: 00=1200 01=336 02=0 03=0 04=0 0C=0 10=0 11=0 12=0 53=12500 54=2000
+[05:46:53] FC16 0x0053 <- [13000]  (restore OVP)
+[05:46:53] FC16 0x0054 <- [2300]  (restore OCP)
+[05:46:54] S1 restored: 00=1200 01=336 02=0 03=0 04=0 0C=NoResponseError 10=0 11=0 12=0 53=13000 54=2300
+[05:46:54] FC16 0x0000 <- [400]  (V-SET 4.00V)
+[05:46:54] FC16 0x0001 <- [100]  (I-SET 1.00A)
+[05:46:54] FC16 0x0054 <- [10]  (OCP 0.10A)
+[05:46:55] S2 set (0x10 should be 0): 00=400 01=100 02=0 03=0 04=0 0C=0 10=0 11=0 12=0 53=13000 54=10
+[05:46:55] FC16 0x0012 <- [1]  (output ON #1)
+   S2-on1: Vout=0 Iout=0 0x12=1 0x10=0
+   S2-on1: Vout=0 Iout=0 0x12=0 0x10=2
+   S2-on1: Vout=0 Iout=0 0x12=0 0x10=2
+   S2-on1: Vout=0 Iout=0 0x12=0 0x10=2
+[05:47:00] FC16 0x0012 <- [1]  (output ON #2 (retry))
+   S2-on2: Vout=0 Iout=0 0x12=0 0x10=0
+[05:47:00] FC16 0x0012 <- [0]  (output OFF)
+[05:47:00] FC16 0x0000 <- [1200]  (restore 0x0000)
+[05:47:00] FC16 0x0001 <- [336]  (restore 0x0001)
+[05:47:00] FC16 0x0053 <- [13000]  (restore 0x0053)
+[05:47:00] FC16 0x0054 <- [2300]  (restore 0x0054)
+[05:47:02] END: 00=1200 01=336 02=0 03=0 04=0 0C=0 10=InvalidResponseError 11=0 12=0 53=13000 54=2300
+RESTORE OK
+Traceback (most recent call last):
+  File "/home/user/venv/protection_test2.py", line 39, in <module>
+    w(0x0012, [1], "output ON #2 (retry)"); watch(3, "S2-on2")
+                                            ~~~~~^^^^^^^^^^^^^
+  File "/home/user/venv/protection_test2.py", line 25, in watch
+    v, i, s12, s10 = rd(0x02), rd(0x03), rd(0x12), rd(0x10)
+                               ~~^^^^^^
+  File "/home/user/venv/protection_test2.py", line 10, in rd
+    def rd(a): return m.read_register(a, 0, functioncode=3)
+                      ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/venv/lib/python3.13/site-packages/minimalmodbus.py", line 484, in read_register
+    returnvalue = self._generic_command(
+        functioncode,
+    ...<4 lines>...
+        payloadformat=_Payloadformat.REGISTER,
+    )
+  File "/home/user/venv/lib/python3.13/site-packages/minimalmodbus.py", line 1276, in _generic_command
+    payload_from_slave = self._perform_command(functioncode, payload_to_slave)
+  File "/home/user/venv/lib/python3.13/site-packages/minimalmodbus.py", line 1359, in _perform_command
+    payload_from_slave = _extract_payload(
+        response_bytes, self.address, self.mode, functioncode
+    )
+  File "/home/user/venv/lib/python3.13/site-packages/minimalmodbus.py", line 1904, in _extract_payload
+    raise InvalidResponseError(text)
+minimalmodbus.InvalidResponseError: Checksum error in rtu mode: b'\x00d' instead of b'\xb9\xb8' . The response is: b'\x01\x03\x02\x01\x90\x00d' (plain response: b'\x01\x03\x02\x01\x90\x00d')

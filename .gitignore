@@ -1,0 +1,4 @@
+.pio/
+firmware/include/secrets.h
+*.pyc
+__pycache__/

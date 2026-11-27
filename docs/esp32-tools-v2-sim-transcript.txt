@@ -1,0 +1,230 @@
+
+====================================================================================================
+## 1. protocol, tool list, read tools, sample sequence numbers, tighten-only protection
+## program --load 18.3 --speed 40
+====================================================================================================
+> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"transcript","version":"1"}}}
+< {"name": "zk10022b-psu", "version": "0.2.0"}
+> {"jsonrpc":"2.0","id":2,"method":"tools/list"}
+< tools: psu_status[R], psu_recent_samples[R], psu_limits[R], psu_info[R], psu_set_voltage[W=], psu_set_current[W=], psu_set_protection[W!=], psu_start[W!], psu_ramp[W!], psu_charge[W!], psu_job_cancel[W=], psu_output_on[W!], psu_output_off[W=], psu_keepalive[W], psu_clear_fault[W=]
+#   legend: R read-only, W write, ! destructiveHint, = idempotentHint
+< schema psu_start: required=['volts', 'amps'] properties=['volts', 'amps', 'lease_s', 'ovp_v', 'ocp_a', 'cutoffs']
+< schema psu_charge: required=['cv_volts', 'cc_amps', 'cutoff_amps', 'max_time_s'] properties=['cv_volts', 'cc_amps', 'cutoff_amps', 'max_time_s', 'taper_hold_s', 'max_charge_ah', 'set_protection']
+> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"v_set":12,"i_set":1,"v_out":0,"i_out":0,"p_out":0,"output_on":false,"mode":"off","fault":0,"fault_name":"none","on_time_s":0,"v_in":12,"temp_c":28.5,"charge_mah":0,"energy_mwh":0,"ovp_v":130,"ocp_a":23,"lease_remaining_s":0,"link_ok":true,"link_age_ms":0,"uptime_s":0,"wifi_rssi":0,"fw_version":"0.2.0","energy_wh":0,"charge_ah":0,"stop_reason":null,"stop_uptime_s":0,"cutoffs":{"max_voltage_v":null,"min_current_a":null,"min_current_after_s":null,"min_current_hold_s":null,"max_time_s":null,"max_energy_wh":null,"max_charge_ah":null},"job":{"type":null}}
+> {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"psu_limits","arguments":{}}}
+< [ok] {"max_v_set":20,"max_i_set":5,"max_lease_s":3600,"default_lease_s":60,"min_lease_s":5,"protection_raise_enabled":false,"prot_margin_v":0.5,"prot_margin_a":0.1,"charge_max_time_s":86400,"ring_samples":2400,"sample_period_ms":200,"cutoffs":{"max_voltage_v":{"min":0,"max":21},"min_current_a":{"min":0.05,"max":5},"min_current_after_s":{"min":0,"max":86400,"default":30},"min_current_hold_s":{"min":5,"max":600,"default":30},"max_time_s":{"min":1,"max":86400},"max_energy_wh":{"min":1e-06,"max":1000000},"max_charge_ah":{"min":1e-06,"max":100000}},"charge":{"max_time_s":{"min":60,"max":86400},"taper_hold_s":{"min":10,"max":300,"default":30},"cutoff_amps":{"min":0.05},"min_on_s":30,"protection_guard_v":1,"protection_guard_a":1,"protection_target_v":0.5,"protection_target_a":0.5},"ramp":{"duration_s":{"min":1,"max":3600},"min_step_ms":200,"min_step_v":0.01},"device_ovp_v":130,"device_ocp_a":23}
+> {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"psu_info","arguments":{}}}
+< [ok] {"device_name":"psu-sim","fw_version":"0.2.0","build":"0.2.0 sim Nov 14 2026 09:35:42","reset_reason":"sim (host process start)","uptime_s":0,"heap_free":0,"heap_min_free":0,"wifi":{"connected":false,"rssi":0,"ip":"","ssid":""},"tunnel":{"up":false,"reconnects":0,"last_close_code":null},"modbus":{"requests":4,"ok":4,"crc_errors":0,"timeouts":0,"exceptions":0,"retries":0},"config":{"gateway_host":"(stdio)","mqtt_enabled":false,"protection_raise_enabled":false,"caps":{"max_v_set":20,"max_i_set":5,"max_lease_s":3600,"default_lease_s":60,"min_lease_s":5,"prot_margin_v":0.5,"prot_margin_a":0.1}}}
+# sequence numbers: output ON so the samples carry data, take a batch, then ask only for what is newer
+> {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"psu_output_on","arguments":{"lease_s":900}}}
+< [ok] {"output_on":true,"lease_remaining_s":900}
+> {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"psu_recent_samples","arguments":{"count":3}}}
+< [ok] {"boot_id":"5a7ee08b","period_ms":200,"latest_seq":23,"oldest_seq":1,"dropped":0,"samples":[[21,503,12,0.66,7.9,1],[22,274,12,0.66,7.9,1],[23,50,12,0.66,7.9,1]]}
+# since=23 (the last seq seen): only newer rows, oldest first, `step` is ignored
+> {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"psu_recent_samples","arguments":{"since":23,"count":4,"step":9}}}
+< [ok] {"boot_id":"5a7ee08b","period_ms":200,"latest_seq":37,"oldest_seq":1,"dropped":0,"samples":[[24,2971,12,0.66,7.9,1],[25,2743,12,0.66,7.9,1],[26,2512,12,0.66,7.9,1],[27,2283,12,0.66,7.9,1]]}
+# since far beyond latest_seq = the device rebooted: newest `count` rows, dropped 0 (a recorder sees boot_id differ)
+> {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"psu_recent_samples","arguments":{"since":999999,"count":2}}}
+< [ok] {"boot_id":"5a7ee08b","period_ms":200,"latest_seq":37,"oldest_seq":1,"dropped":0,"samples":[[36,240,12,0.66,7.9,1],[37,22,12,0.66,7.9,1]]}
+# let the 2400-sample ring (8 min) overwrite the oldest rows (~600 s simulated), then ask since=1: `dropped` counts the lost ones
+> {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"psu_recent_samples","arguments":{"since":1,"count":2}}}
+< [ok] {"boot_id":"5a7ee08b","period_ms":200,"latest_seq":2626,"oldest_seq":227,"dropped":225,"samples":[[227,556939,12,0.66,7.9,1],[228,556717,12,0.66,7.9,1]]}
+> {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"psu_output_off","arguments":{}}}
+< [ok] {"output_on":false,"stop_reason":"manual"}
+# --- psu_set_protection: tighten-only
+> {"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"psu_set_protection","arguments":{"ovp_v":15,"ocp_a":3}}}
+< [ok] {"ovp_v":15,"ocp_a":3,"changed":{"ovp":true,"ocp":true}}
+> {"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"psu_set_protection","arguments":{"ovp_v":15}}}
+< [ok] {"ovp_v":15,"ocp_a":3,"changed":{"ovp":false,"ocp":false}}
+# raising either limit is refused (would_loosen) and NOTHING is sent: the device stays at 15 V / 3 A
+> {"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"psu_set_protection","arguments":{"ovp_v":16}}}
+< [isError] {"error":"raising a protection limit is not possible remotely: use the supply's front panel (ovp_v 16.00 V requested, device has 15.00 V)","code":"would_loosen"}
+> {"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"psu_set_protection","arguments":{"ovp_v":14,"ocp_a":25}}}
+< [isError] {"error":"raising a protection limit is not possible remotely: use the supply's front panel (ocp_a 25.00 A requested, device has 3.00 A)","code":"would_loosen"}
+> {"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"psu_set_protection","arguments":{"ovp_v":12.4}}}
+< [isError] {"error":"ovp_v 12.40 V must be >= V-SET 12.00 V + the 0.50 V margin; nothing written","code":"protection_below_setpoint"}
+> {"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"psu_set_voltage","arguments":{"volts":14.6}}}
+< [isError] {"error":"V-SET 14.60 V is above the device OVP 15.00 V minus the 0.50 V margin (a set-point must stay below its own protection); rejected, nothing written","code":"protection_below_setpoint"}
+> {"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"ovp_v":15,"ocp_a":3,"v_set":12}
+
+====================================================================================================
+## 2. psu_start (atomic), forced mid-way failures with rollback, every cutoff firing
+## program --load 18.3 --speed 40
+====================================================================================================
+# success: tighten protection, I-SET, V-SET, arm cutoffs, ON under a lease
+> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"psu_start","arguments":{"volts":5,"amps":1,"lease_s":120,"ovp_v":8,"ocp_a":2,"cutoffs":{"max_voltage_v":5.5,"min_current_a":0.2,"min_current_after_s":20,"min_current_hold_s":10,"max_time_s":600,"max_energy_wh":1.5,"max_charge_ah":0.3}}}}
+< [ok] {"v_set":5,"i_set":1,"v_out":5,"i_out":0.27,"output_on":true,"mode":"CV","fault_name":"none","lease_remaining_s":120,"energy_wh":0,"charge_ah":0,"stop_reason":null,"stop_uptime_s":0,"cutoffs":{"max_voltage_v":5.5,"min_current_a":0.2,"min_current_after_s":20,"min_current_hold_s":10,"max_time_s":600,"max_energy_wh":1.5,"max_charge_ah":0.3},"job":{"type":null},"ovp_v":8,"ocp_a":2,"armed":{"max_voltage_v":5.5,"min_current_a":0.2,"min_current_after_s":20,"min_current_hold_s":10,"max_time_s":600,"max_energy_wh":1.5,"max_charge_ah":0.3}}
+# a second psu_start while ON is refused (nothing written); then OFF
+> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"psu_start","arguments":{"volts":6,"amps":1}}}
+< [isError] {"error":"the output is already ON: use psu_set_voltage / psu_set_current to adjust it and psu_keepalive to extend its lease (this tool starts a run from OFF); nothing written","code":"output_on"}
+> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"psu_output_off","arguments":{}}}
+< [ok] {"output_on":false,"stop_reason":"manual"}
+> {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"cutoffs":{"max_voltage_v":null,"min_current_a":null,"min_current_after_s":null,"min_current_hold_s":null,"max_time_s":null,"max_energy_wh":null,"max_charge_ah":null},"stop_reason":"manual"}
+# psu_set_current / psu_set_voltage: the 8 V OVP tightened above leaves room for 7.5 V at most (0.5 V margin)
+> {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"psu_set_current","arguments":{"amps":1}}}
+< [ok] {"i_set":1,"verified":true}
+> {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"psu_set_voltage","arguments":{"volts":7.6}}}
+< [isError] {"error":"V-SET 7.60 V is above the device OVP 8.00 V minus the 0.50 V margin (a set-point must stay below its own protection); rejected, nothing written","code":"protection_below_setpoint"}
+> {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"psu_set_voltage","arguments":{"volts":6}}}
+< [ok] {"v_set":6,"verified":true}
+# forced failure #1: the sim acks but ignores the next write to 0x0012 (the ON write). Previous set-points: 6 V / 1 A
+> (sim control) #sim ignore-writes 18 1
+# sim: next writes to that register will be acked but ignored
+> {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"psu_start","arguments":{"volts":4,"amps":0.5,"cutoffs":{"max_time_s":100}}}}
+< [isError] {"error":"output did not turn on within 1.5 s (0x0012 still 0): the ON write had no effect | ROLLED BACK: output OFF (verified); V-SET back at 6.00 V; I-SET back at 1.00 A; cutoffs disarmed","code":"not_confirmed","rollback":{"output_off":true,"v_set_restored":true,"i_set_restored":true,"protection_tightened":false,"cutoffs_armed":false},"state":{"v_set":6,"i_set":1,"v_out":0,"i_out":0,"output_on":false,"mode":"off","fault_name":"none","lease_remaining_s":0,"energy_wh":1e-05,"charge_ah":0,"stop_reason":"manual","stop_uptime_s":0,"cutoffs":{"max_voltage_v":null,"min_current_a":null,"min_current_after_s":null,"min_current_hold_s":null,"max_time_s":null,"max_energy_wh":null,"max_charge_ah":null},"job":{"type":null},"ovp_v":8,"ocp_a":2}}
+# forced failure #2: the V-SET write itself fails (verify mismatch): ON is never attempted, OFF is verified, I-SET is put back
+> (sim control) #sim ignore-writes 0 2
+# sim: next writes to that register will be acked but ignored
+> {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"psu_start","arguments":{"volts":4,"amps":0.5}}}
+< [isError] {"error":"readback mismatch for V-SET: wrote 4.00, device reports 6.00 (raw 600) [after 1 retry] | ROLLED BACK: output OFF (verified); V-SET back at 6.00 V; I-SET back at 1.00 A; cutoffs disarmed","code":"verify_mismatch","rollback":{"output_off":true,"v_set_restored":true,"i_set_restored":true,"protection_tightened":false,"cutoffs_armed":false},"v_set":6,"i_set":1,"output_on":false}
+> (sim control) #sim clear-ignore
+# sim: write hooks cleared
+# --- cutoff: max_time_s=8
+> {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"psu_start","arguments":{"volts":5,"amps":1,"cutoffs":{"max_time_s":8}}}}
+< [ok] {"output_on":true,"armed":{"max_time_s":8},"error":null}
+> {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"output_on":false,"stop_reason":"max_time","stop_uptime_s":28,"energy_wh":0.00297,"charge_ah":0.00059,"cutoffs_armed":false}
+# --- cutoff: max_energy_wh=0.003 (5 V into 18.3 ohm = 1.37 W)
+> {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"psu_start","arguments":{"volts":5,"amps":1,"cutoffs":{"max_energy_wh":0.003}}}}
+< [ok] {"output_on":true,"armed":{"max_energy_wh":0.003},"error":null}
+> {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"output_on":false,"stop_reason":"max_energy","stop_uptime_s":42,"energy_wh":0.00303,"charge_ah":0.00061,"cutoffs_armed":false}
+# --- cutoff: max_charge_ah=0.0008 (0.27 A)
+> {"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"psu_start","arguments":{"volts":5,"amps":1,"cutoffs":{"max_charge_ah":0.0008}}}}
+< [ok] {"output_on":true,"armed":{"max_charge_ah":0.0008},"error":null}
+> {"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"output_on":false,"stop_reason":"max_charge","stop_uptime_s":59,"energy_wh":0.00403,"charge_ah":0.00081,"cutoffs_armed":false}
+# --- cutoff: max_voltage_v=5.5: the output is pushed to 7 V behind the firmware's back (2 consecutive polls)
+> {"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"psu_start","arguments":{"volts":5,"amps":1,"cutoffs":{"max_voltage_v":5.5}}}}
+< [ok] {"output_on":true,"armed":{"max_voltage_v":5.5},"error":null}
+> (sim control) #sim vset 7
+# sim: V-SET changed behind the firmware's back (front panel)
+> {"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"output_on":false,"stop_reason":"max_voltage","stop_uptime_s":63,"energy_wh":0.00016,"charge_ah":2e-05,"cutoffs_armed":false}
+> (sim control) #sim vset 12
+# sim: V-SET changed behind the firmware's back (front panel)
+# --- cutoff: min_current_a=0.30 (the 0.27 A load is below it), after 0 s, hold 5 s, CV mode
+> {"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"psu_start","arguments":{"volts":5,"amps":1,"cutoffs":{"min_current_a":0.3,"min_current_after_s":0,"min_current_hold_s":5}}}}
+< [ok] {"output_on":true,"armed":{"min_current_a":0.3,"min_current_after_s":0,"min_current_hold_s":5},"error":null}
+> {"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"output_on":false,"stop_reason":"min_current","stop_uptime_s":86,"energy_wh":0.00187,"charge_ah":0.00037,"cutoffs_armed":false}
+# --- stop reasons without cutoffs: lease_expired
+> {"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"output_on":false,"stop_reason":"lease_expired","stop_uptime_s":100}
+# --- fault: the device OCP drops to 0.1 A while ON (trip) -> stop_reason fault
+> (sim control) #sim ocp 0.1
+# sim: device OCP changed (front panel)
+> {"jsonrpc":"2.0","id":28,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"output_on":false,"fault_name":"OCP","stop_reason":"fault"}
+# psu_clear_fault refuses while the device OCP (0.1 A) sits below I-SET (1 A): nothing is written, the fault stays latched
+> {"jsonrpc":"2.0","id":29,"method":"tools/call","params":{"name":"psu_clear_fault","arguments":{}}}
+< [isError] {"error":"protection limit below setpoint: device OCP 0.10 A < I-SET 1.00 A; the fault stays latched and nothing was written (the clear write could switch the output ON)","code":"protection_below_setpoint","fault_before":2,"fault_after":2}
+> (sim control) #sim ocp 2
+# sim: device OCP changed (front panel)
+> {"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"psu_clear_fault","arguments":{}}}
+< [ok] {"cleared":true,"fault_before":2,"fault_after":0,"output_on":false}
+> {"jsonrpc":"2.0","id":31,"method":"tools/call","params":{"name":"psu_keepalive","arguments":{"lease_s":30}}}
+< [isError] {"error":"output is not under a lease (it is off, or it was not started with psu_output_on)","code":"not_on"}
+
+====================================================================================================
+## 3. psu_ramp and psu_job_cancel (ramp)
+## program --load 18.3 --vset 5 --speed 30
+====================================================================================================
+> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"psu_ramp","arguments":{"to_volts":9,"duration_s":20}}}
+< [isError] {"error":"psu_ramp needs the output ON under a lease (psu_output_on or psu_start first); nothing written","code":"not_on"}
+> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"psu_ramp","arguments":{"to_volts":9,"duration_s":20}}}
+< [ok] {"started":true,"job":{"type":"ramp","state":"running","elapsed_s":0,"from_v":5,"to_v":9,"v_set":5,"duration_s":20,"steps_done":0,"steps_total":100}}
+> {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"v_set":7,"v_out":7,"job":{"type":"ramp","state":"running","elapsed_s":10,"from_v":5,"to_v":9,"v_set":7,"duration_s":20,"steps_done":50,"steps_total":100}}
+# while the job runs, psu_ramp / psu_set_voltage are refused with job_busy
+> {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"psu_ramp","arguments":{"to_volts":3,"duration_s":5}}}
+< [isError] {"error":"a job is already running; cancel it with psu_job_cancel first","code":"job_busy"}
+> {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"psu_set_voltage","arguments":{"volts":3}}}
+< [isError] {"error":"a job is running and owns the set-points (cancel it with psu_job_cancel first)","code":"job_busy"}
+> {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"v_set":9,"job":{"type":"ramp","state":"done","elapsed_s":20,"reason":"completed","from_v":5,"to_v":9,"v_set":9,"duration_s":20,"steps_done":100,"steps_total":100}}
+# second ramp, cancelled half way: V-SET stays at the last verified step, the output stays ON under its lease
+> {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"psu_ramp","arguments":{"to_volts":4,"duration_s":20}}}
+< [ok] {"started":true,"job":{"type":"ramp","state":"running","elapsed_s":0,"from_v":9,"to_v":4,"v_set":9,"duration_s":20,"steps_done":0,"steps_total":100}}
+> {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"psu_job_cancel","arguments":{}}}
+< [ok] {"cancelled":true,"job_type":"ramp","output_on":true,"job":{"type":"ramp","state":"aborted","elapsed_s":8,"reason":"job_cancelled","from_v":9,"to_v":4,"v_set":7,"duration_s":20,"steps_done":40,"steps_total":100}}
+> {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"v_set":7,"output_on":true,"lease_remaining_s":265,"job":{"type":"ramp","state":"aborted","elapsed_s":8,"reason":"job_cancelled","from_v":9,"to_v":4,"v_set":7,"duration_s":20,"steps_done":40,"steps_total":100}}
+> {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"psu_job_cancel","arguments":{}}}
+< [ok] {"cancelled":false,"output_on":true,"job":{"type":"ramp","state":"aborted","elapsed_s":8,"reason":"job_cancelled","from_v":9,"to_v":4,"v_set":7,"duration_s":20,"steps_done":40,"steps_total":100}}
+# a ramp longer than the remaining lease is refused
+> {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"psu_ramp","arguments":{"to_volts":6,"duration_s":60}}}
+< [isError] {"error":"duration_s 60 exceeds the remaining lease (10 s): extend the lease first with psu_keepalive; nothing written","code":"lease_too_short"}
+> {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"psu_output_off","arguments":{}}}
+< [ok] {"output_on":false,"stop_reason":"manual"}
+
+====================================================================================================
+## 4. psu_charge on the battery model (1S, 0.05 Ah pack at 60 %): CC -> CV -> taper_complete
+## program --battery 1,0.05,0.6,0.1 --speed 60
+====================================================================================================
+# refusals first: loose protection with set_protection=false; missing max_time_s (schema -32602)
+> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"psu_charge","arguments":{"cv_volts":4.2,"cc_amps":1.0,"cutoff_amps":0.1,"max_time_s":1800,"set_protection":false}}}
+< [isError] {"error":"device OVP 130.00 V is above cv_volts + 1.0 V (5.20 V) and set_protection is false; tighten it first (psu_set_protection) or use set_protection:true; nothing written","code":"protection_too_loose"}
+> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"psu_charge","arguments":{"cv_volts":4.2,"cc_amps":1.0,"cutoff_amps":0.1}}}
+< [RPC-ERROR] {"JSON-RPC error":{"code":-32602,"message":"Invalid params: missing required argument 'max_time_s'"}}
+> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"psu_charge","arguments":{"cv_volts":4.2,"cc_amps":1.0,"cutoff_amps":0.1,"max_time_s":1800,"taper_hold_s":30}}}
+< [ok] {"v_set":4.2,"i_set":1,"v_out":3.95,"i_out":1,"output_on":true,"mode":"CC","fault_name":"none","lease_remaining_s":1830,"energy_wh":0,"charge_ah":0,"stop_reason":null,"stop_uptime_s":0,"cutoffs":{"max_voltage_v":4.5,"min_current_a":null,"min_current_after_s":null,"min_current_hold_s":null,"max_time_s":1800,"max_energy_wh":null,"max_charge_ah":null},"job":{"type":"charge","state":"running","elapsed_s":0,"phase":"cc","charge_ah":0,"energy_wh":0,"cutoff_amps":0.1,"cv_volts":4.2,"cc_amps":1,"max_time_s":1800},"ovp_v":4.7,"ocp_a":1.5,"armed":{"max_voltage_v":4.5,"max_time_s":1800}}
+# t~  15s phase=cc    v_out=4.00 i_out=1.00 mode=CC  charge=0.0043Ah energy=0.0170Wh lease_remaining=1815s state=running
+# t~  30s phase=cc    v_out=4.06 i_out=1.00 mode=CC  charge=0.0085Ah energy=0.0341Wh lease_remaining=1800s state=running
+# t~  45s phase=cc    v_out=4.13 i_out=1.00 mode=CC  charge=0.0127Ah energy=0.0513Wh lease_remaining=1785s state=running
+# t~  61s phase=cv    v_out=4.20 i_out=0.89 mode=CV  charge=0.0170Ah energy=0.0691Wh lease_remaining=1769s state=running
+# t~  76s phase=cv    v_out=4.20 i_out=0.25 mode=CV  charge=0.0192Ah energy=0.0785Wh lease_remaining=1754s state=running
+# t~  91s phase=taper v_out=4.20 i_out=0.06 mode=CV  charge=0.0198Ah energy=0.0809Wh lease_remaining=1739s state=running
+# t~ 107s phase=taper v_out=4.20 i_out=0.00 mode=CV  charge=0.0198Ah energy=0.0810Wh lease_remaining=1723s state=running
+# t~ 116s phase=taper v_out=0.00 i_out=0.00 mode=off charge=0.0198Ah energy=0.0810Wh lease_remaining=0s state=done
+> {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"output_on":false,"stop_reason":"taper_complete","job":{"type":"charge","state":"done","elapsed_s":116,"reason":"taper_complete","phase":"taper","charge_ah":0.01983,"energy_wh":0.08105,"cutoff_amps":0.1,"cv_volts":4.2,"cc_amps":1,"max_time_s":1800},"cutoffs":{}}
+# phases seen: ['cc', 'cv', 'taper']
+# --- disconnected battery ends a charge: restart, pull the battery, i_out falls to 0 in CV
+> (sim control) #sim soc 0.5
+# sim: soc set
+> {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"psu_charge","arguments":{"cv_volts":4.2,"cc_amps":1.0,"cutoff_amps":0.1,"max_time_s":1800,"taper_hold_s":10}}}
+< [ok] {"output_on":true,"job":{"type":"charge","state":"running","elapsed_s":0,"phase":"cc","charge_ah":0,"energy_wh":0,"cutoff_amps":0.1,"cv_volts":4.2,"cc_amps":1,"max_time_s":1800}}
+> (sim control) #sim disconnect-battery
+# sim: battery disconnected
+> {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"mode":"off","i_out":0,"job":{"type":"charge","state":"done","elapsed_s":51,"reason":"taper_complete","phase":"taper","charge_ah":0.01118,"energy_wh":0.0442,"cutoff_amps":0.1,"cv_volts":4.2,"cc_amps":1,"max_time_s":1800}}
+> {"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"output_on":false,"stop_reason":"taper_complete","job":{"type":"charge","state":"done","elapsed_s":51,"reason":"taper_complete","phase":"taper","charge_ah":0.01118,"energy_wh":0.0442,"cutoff_amps":0.1,"cv_volts":4.2,"cc_amps":1,"max_time_s":1800}}
+# --- psu_job_cancel on a charge: verified OFF with reason job_cancelled (keepalive is refused: the job owns the lease)
+> (sim control) #sim connect-battery
+# sim: battery connected
+> (sim control) #sim soc 0.4
+# sim: soc set
+> {"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"psu_charge","arguments":{"cv_volts":4.2,"cc_amps":1.0,"cutoff_amps":0.1,"max_time_s":1800}}}
+< [ok] {"output_on":true,"job":{"type":"charge","state":"running","elapsed_s":0,"phase":"cc","charge_ah":0,"energy_wh":0,"cutoff_amps":0.1,"cv_volts":4.2,"cc_amps":1,"max_time_s":1800}}
+> {"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"psu_keepalive","arguments":{"lease_s":5}}}
+< [isError] {"error":"the charge job manages its own lease (it refreshes it every tick); nothing changed","code":"job_busy"}
+> {"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"psu_job_cancel","arguments":{}}}
+< [ok] {"cancelled":true,"job_type":"charge","output_on":false,"job":{"type":"charge","state":"aborted","elapsed_s":20,"reason":"job_cancelled","phase":"cc","charge_ah":0.00567,"energy_wh":0.02186,"cutoff_amps":0.1,"cv_volts":4.2,"cc_amps":1,"max_time_s":1800}}
+> {"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"output_on":false,"stop_reason":"job_cancelled","job":{"type":"charge","state":"aborted","elapsed_s":20,"reason":"job_cancelled","phase":"cc","charge_ah":0.00567,"energy_wh":0.02186,"cutoff_amps":0.1,"cv_volts":4.2,"cc_amps":1,"max_time_s":1800},"lease_remaining_s":0}
+# --- losing the SUPPLY link ends a charge (WiFi/gateway loss would not): all Modbus transactions time out
+> (sim control) #sim soc 0.4
+# sim: soc set
+> {"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"psu_charge","arguments":{"cv_volts":4.2,"cc_amps":1.0,"cutoff_amps":0.1,"max_time_s":1800}}}
+< [ok] {"output_on":true,"job":{"type":"charge","state":"running","elapsed_s":0,"phase":"cc","charge_ah":0,"energy_wh":0,"cutoff_amps":0.1,"cv_volts":4.2,"cc_amps":1,"max_time_s":1800}}
+> (sim control) #sim drop 100000
+# sim: next transactions will time out
+> (sim control) #sim drop 0
+# sim: next transactions will time out
+> {"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"output_on":false,"stop_reason":"link_lost","job":{"type":"charge","state":"aborted","elapsed_s":12,"reason":"link_lost","phase":"cc","charge_ah":0.00772,"energy_wh":0.03005,"cutoff_amps":0.1,"cv_volts":4.2,"cc_amps":1,"max_time_s":1800},"link_ok":true}
+# --- max_time bounds a charge (60 s limit on a pack that needs longer)
+> (sim control) #sim soc 0.3
+# sim: soc set
+> {"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"psu_charge","arguments":{"cv_volts":4.2,"cc_amps":1.0,"cutoff_amps":0.1,"max_time_s":60}}}
+< [ok] {"output_on":true,"job":{"type":"charge","state":"running","elapsed_s":0,"phase":"cc","charge_ah":0,"energy_wh":0,"cutoff_amps":0.1,"cv_volts":4.2,"cc_amps":1,"max_time_s":60}}
+> {"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"psu_status","arguments":{}}}
+< [ok] {"output_on":false,"stop_reason":"max_time","job":{"type":"charge","state":"aborted","elapsed_s":60,"reason":"max_time","phase":"cc","charge_ah":0.01668,"energy_wh":0.06447,"cutoff_amps":0.1,"cv_volts":4.2,"cc_amps":1,"max_time_s":60}}
+# --- psu_info after the session (Modbus counters; no secrets in the document)
+> {"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"psu_info","arguments":{}}}
+< [ok] {"device_name":"psu-sim","fw_version":"0.2.0","build":"0.2.0 sim Nov 14 2026 09:35:42","reset_reason":"sim (host process start)","uptime_s":422,"heap_free":0,"heap_min_free":0,"wifi":{"connected":false,"rssi":0,"ip":"","ssid":""},"tunnel":{"up":false,"reconnects":0,"last_close_code":null},"modbus":{"requests":3517,"ok":3427,"crc_errors":0,"timeouts":90,"exceptions":0,"retries":0},"config":{"gateway_host":"(stdio)","mqtt_enabled":false,"protection_raise_enabled":false,"caps":{"max_v_set":20,"max_i_set":5,"max_lease_s":3600,"default_lease_s":60,"min_lease_s":5,"prot_margin_v":0.5,"prot_margin_a":0.1}}}

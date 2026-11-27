@@ -1,0 +1,7 @@
+# gitleaks configuration: the default rules plus one allowlisted false positive.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "RFC 6455 sample WebSocket key used in the tunnel tests (not a secret)"
+regexes = ['''dGhlIHNhbXBsZSBub25jZQ==''']

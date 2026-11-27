@@ -1,0 +1,266 @@
+connectivity baud=115200 addr=1 FC3 reg0 -> ok 1200
+RESPONDED: baud=115200 addr=1
+--- FC3 read #1 ---
+0x0000    1200  0x04B0
+0x0001     336  0x0150
+0x0002    1200  0x04B0
+0x0003       0  0x0000
+0x0004       0  0x0000
+0x0005    1956  0x07A4
+0x0006     196  0x00C4
+0x0007       0  0x0000
+0x0008    2353  0x0931
+0x0009       0  0x0000
+0x000A       0  0x0000
+0x000B      23  0x0017
+0x000C      16  0x0010
+0x000D     273  0x0111
+0x000E       0  0x0000
+0x000F       0  0x0000
+0x0010       0  0x0000
+0x0011       0  0x0000
+0x0012       1  0x0001
+0x0013       0  0x0000
+0x0014       5  0x0005
+0x0015       1  0x0001
+0x0016   10022  0x2726
+0x0017     100  0x0064
+0x0018       1  0x0001
+0x0019       6  0x0006
+0x001A       0  0x0000
+0x001B       0  0x0000
+0x001C       1  0x0001
+0x001D       0  0x0000
+0x001E       2  0x0002
+0x001F    1200  0x04B0
+0x0020     336  0x0150
+0x0021  IllegalRequestError: Slave reported illegal data address
+0x0022       0  0x0000
+0x0023  IllegalRequestError: Slave reported illegal data address
+0x0024  IllegalRequestError: Slave reported illegal data address
+0x0025  IllegalRequestError: Slave reported illegal data address
+0x0026  IllegalRequestError: Slave reported illegal data address
+0x0027  IllegalRequestError: Slave reported illegal data address
+0x0028  IllegalRequestError: Slave reported illegal data address
+0x0029  IllegalRequestError: Slave reported illegal data address
+0x002A  IllegalRequestError: Slave reported illegal data address
+0x002B  IllegalRequestError: Slave reported illegal data address
+0x002C  IllegalRequestError: Slave reported illegal data address
+0x002D  IllegalRequestError: Slave reported illegal data address
+0x002E  IllegalRequestError: Slave reported illegal data address
+0x002F  IllegalRequestError: Slave reported illegal data address
+0x0030  IllegalRequestError: Slave reported illegal data address
+0x0031  IllegalRequestError: Slave reported illegal data address
+0x0032  IllegalRequestError: Slave reported illegal data address
+0x0033  IllegalRequestError: Slave reported illegal data address
+0x0034  IllegalRequestError: Slave reported illegal data address
+0x0035  IllegalRequestError: Slave reported illegal data address
+0x0036  IllegalRequestError: Slave reported illegal data address
+0x0037  IllegalRequestError: Slave reported illegal data address
+0x0038  IllegalRequestError: Slave reported illegal data address
+0x0039  IllegalRequestError: Slave reported illegal data address
+0x003A  IllegalRequestError: Slave reported illegal data address
+0x003B  IllegalRequestError: Slave reported illegal data address
+0x003C  IllegalRequestError: Slave reported illegal data address
+0x003D  IllegalRequestError: Slave reported illegal data address
+0x003E  IllegalRequestError: Slave reported illegal data address
+0x003F  IllegalRequestError: Slave reported illegal data address
+0x0040  IllegalRequestError: Slave reported illegal data address
+--- FC3 read #2 ---
+0x0000    1200  0x04B0
+0x0001     336  0x0150
+0x0002    1200  0x04B0
+0x0003       0  0x0000
+0x0004       0  0x0000
+0x0005    1952  0x07A0
+0x0006     196  0x00C4
+0x0007       0  0x0000
+0x0008    2353  0x0931
+0x0009       0  0x0000
+0x000A       0  0x0000
+0x000B      23  0x0017
+0x000C      36  0x0024
+0x000D     272  0x0110
+0x000E       0  0x0000
+0x000F       0  0x0000
+0x0010       0  0x0000
+0x0011       0  0x0000
+0x0012       1  0x0001
+0x0013       0  0x0000
+0x0014       5  0x0005
+0x0015       1  0x0001
+0x0016   10022  0x2726
+0x0017     100  0x0064
+0x0018       1  0x0001
+0x0019       6  0x0006
+0x001A       0  0x0000
+0x001B       0  0x0000
+0x001C       1  0x0001
+0x001D       0  0x0000
+0x001E       2  0x0002
+0x001F    1200  0x04B0
+0x0020     336  0x0150
+0x0021  IllegalRequestError: Slave reported illegal data address
+0x0022       0  0x0000
+0x0023  IllegalRequestError: Slave reported illegal data address
+0x0024  IllegalRequestError: Slave reported illegal data address
+0x0025  IllegalRequestError: Slave reported illegal data address
+0x0026  IllegalRequestError: Slave reported illegal data address
+0x0027  IllegalRequestError: Slave reported illegal data address
+0x0028  IllegalRequestError: Slave reported illegal data address
+0x0029  IllegalRequestError: Slave reported illegal data address
+0x002A  IllegalRequestError: Slave reported illegal data address
+0x002B  IllegalRequestError: Slave reported illegal data address
+0x002C  IllegalRequestError: Slave reported illegal data address
+0x002D  IllegalRequestError: Slave reported illegal data address
+0x002E  IllegalRequestError: Slave reported illegal data address
+0x002F  IllegalRequestError: Slave reported illegal data address
+0x0030  IllegalRequestError: Slave reported illegal data address
+0x0031  IllegalRequestError: Slave reported illegal data address
+0x0032  IllegalRequestError: Slave reported illegal data address
+0x0033  IllegalRequestError: Slave reported illegal data address
+0x0034  IllegalRequestError: Slave reported illegal data address
+0x0035  IllegalRequestError: Slave reported illegal data address
+0x0036  IllegalRequestError: Slave reported illegal data address
+0x0037  IllegalRequestError: Slave reported illegal data address
+0x0038  IllegalRequestError: Slave reported illegal data address
+0x0039  IllegalRequestError: Slave reported illegal data address
+0x003A  IllegalRequestError: Slave reported illegal data address
+0x003B  IllegalRequestError: Slave reported illegal data address
+0x003C  IllegalRequestError: Slave reported illegal data address
+0x003D  IllegalRequestError: Slave reported illegal data address
+0x003E  IllegalRequestError: Slave reported illegal data address
+0x003F  IllegalRequestError: Slave reported illegal data address
+0x0040  IllegalRequestError: Slave reported illegal data address
+--- FC4 read #1 ---
+0x0000  IllegalRequestError: Slave reported illegal function
+0x0001  IllegalRequestError: Slave reported illegal function
+0x0002  IllegalRequestError: Slave reported illegal function
+0x0003  IllegalRequestError: Slave reported illegal function
+0x0004  IllegalRequestError: Slave reported illegal function
+0x0005  IllegalRequestError: Slave reported illegal function
+0x0006  IllegalRequestError: Slave reported illegal function
+0x0007  IllegalRequestError: Slave reported illegal function
+0x0008  IllegalRequestError: Slave reported illegal function
+0x0009  IllegalRequestError: Slave reported illegal function
+0x000A  IllegalRequestError: Slave reported illegal function
+0x000B  IllegalRequestError: Slave reported illegal function
+0x000C  IllegalRequestError: Slave reported illegal function
+0x000D  IllegalRequestError: Slave reported illegal function
+0x000E  IllegalRequestError: Slave reported illegal function
+0x000F  IllegalRequestError: Slave reported illegal function
+0x0010  IllegalRequestError: Slave reported illegal function
+0x0011  IllegalRequestError: Slave reported illegal function
+0x0012  IllegalRequestError: Slave reported illegal function
+0x0013  IllegalRequestError: Slave reported illegal function
+0x0014  IllegalRequestError: Slave reported illegal function
+0x0015  IllegalRequestError: Slave reported illegal function
+0x0016  IllegalRequestError: Slave reported illegal function
+0x0017  IllegalRequestError: Slave reported illegal function
+0x0018  IllegalRequestError: Slave reported illegal function
+0x0019  IllegalRequestError: Slave reported illegal function
+0x001A  IllegalRequestError: Slave reported illegal function
+0x001B  IllegalRequestError: Slave reported illegal function
+0x001C  IllegalRequestError: Slave reported illegal function
+0x001D  IllegalRequestError: Slave reported illegal function
+0x001E  IllegalRequestError: Slave reported illegal function
+0x001F  IllegalRequestError: Slave reported illegal function
+0x0020  IllegalRequestError: Slave reported illegal function
+0x0021  IllegalRequestError: Slave reported illegal function
+0x0022  IllegalRequestError: Slave reported illegal function
+0x0023  IllegalRequestError: Slave reported illegal function
+0x0024  IllegalRequestError: Slave reported illegal function
+0x0025  IllegalRequestError: Slave reported illegal function
+0x0026  IllegalRequestError: Slave reported illegal function
+0x0027  IllegalRequestError: Slave reported illegal function
+0x0028  IllegalRequestError: Slave reported illegal function
+0x0029  IllegalRequestError: Slave reported illegal function
+0x002A  IllegalRequestError: Slave reported illegal function
+0x002B  IllegalRequestError: Slave reported illegal function
+0x002C  IllegalRequestError: Slave reported illegal function
+0x002D  IllegalRequestError: Slave reported illegal function
+0x002E  IllegalRequestError: Slave reported illegal function
+0x002F  IllegalRequestError: Slave reported illegal function
+0x0030  IllegalRequestError: Slave reported illegal function
+0x0031  IllegalRequestError: Slave reported illegal function
+0x0032  IllegalRequestError: Slave reported illegal function
+0x0033  IllegalRequestError: Slave reported illegal function
+0x0034  IllegalRequestError: Slave reported illegal function
+0x0035  IllegalRequestError: Slave reported illegal function
+0x0036  IllegalRequestError: Slave reported illegal function
+0x0037  IllegalRequestError: Slave reported illegal function
+0x0038  IllegalRequestError: Slave reported illegal function
+0x0039  IllegalRequestError: Slave reported illegal function
+0x003A  IllegalRequestError: Slave reported illegal function
+0x003B  IllegalRequestError: Slave reported illegal function
+0x003C  IllegalRequestError: Slave reported illegal function
+0x003D  IllegalRequestError: Slave reported illegal function
+0x003E  IllegalRequestError: Slave reported illegal function
+0x003F  IllegalRequestError: Slave reported illegal function
+0x0040  IllegalRequestError: Slave reported illegal function
+--- FC4 read #2 ---
+0x0000  IllegalRequestError: Slave reported illegal function
+0x0001  IllegalRequestError: Slave reported illegal function
+0x0002  IllegalRequestError: Slave reported illegal function
+0x0003  IllegalRequestError: Slave reported illegal function
+0x0004  IllegalRequestError: Slave reported illegal function
+0x0005  IllegalRequestError: Slave reported illegal function
+0x0006  IllegalRequestError: Slave reported illegal function
+0x0007  IllegalRequestError: Slave reported illegal function
+0x0008  IllegalRequestError: Slave reported illegal function
+0x0009  IllegalRequestError: Slave reported illegal function
+0x000A  IllegalRequestError: Slave reported illegal function
+0x000B  IllegalRequestError: Slave reported illegal function
+0x000C  IllegalRequestError: Slave reported illegal function
+0x000D  IllegalRequestError: Slave reported illegal function
+0x000E  IllegalRequestError: Slave reported illegal function
+0x000F  IllegalRequestError: Slave reported illegal function
+0x0010  IllegalRequestError: Slave reported illegal function
+0x0011  IllegalRequestError: Slave reported illegal function
+0x0012  IllegalRequestError: Slave reported illegal function
+0x0013  IllegalRequestError: Slave reported illegal function
+0x0014  IllegalRequestError: Slave reported illegal function
+0x0015  IllegalRequestError: Slave reported illegal function
+0x0016  IllegalRequestError: Slave reported illegal function
+0x0017  IllegalRequestError: Slave reported illegal function
+0x0018  IllegalRequestError: Slave reported illegal function
+0x0019  IllegalRequestError: Slave reported illegal function
+0x001A  IllegalRequestError: Slave reported illegal function
+0x001B  IllegalRequestError: Slave reported illegal function
+0x001C  IllegalRequestError: Slave reported illegal function
+0x001D  IllegalRequestError: Slave reported illegal function
+0x001E  IllegalRequestError: Slave reported illegal function
+0x001F  IllegalRequestError: Slave reported illegal function
+0x0020  IllegalRequestError: Slave reported illegal function
+0x0021  IllegalRequestError: Slave reported illegal function
+0x0022  IllegalRequestError: Slave reported illegal function
+0x0023  IllegalRequestError: Slave reported illegal function
+0x0024  IllegalRequestError: Slave reported illegal function
+0x0025  IllegalRequestError: Slave reported illegal function
+0x0026  IllegalRequestError: Slave reported illegal function
+0x0027  IllegalRequestError: Slave reported illegal function
+0x0028  IllegalRequestError: Slave reported illegal function
+0x0029  IllegalRequestError: Slave reported illegal function
+0x002A  IllegalRequestError: Slave reported illegal function
+0x002B  IllegalRequestError: Slave reported illegal function
+0x002C  IllegalRequestError: Slave reported illegal function
+0x002D  IllegalRequestError: Slave reported illegal function
+0x002E  IllegalRequestError: Slave reported illegal function
+0x002F  IllegalRequestError: Slave reported illegal function
+0x0030  IllegalRequestError: Slave reported illegal function
+0x0031  IllegalRequestError: Slave reported illegal function
+0x0032  IllegalRequestError: Slave reported illegal function
+0x0033  IllegalRequestError: Slave reported illegal function
+0x0034  IllegalRequestError: Slave reported illegal function
+0x0035  IllegalRequestError: Slave reported illegal function
+0x0036  IllegalRequestError: Slave reported illegal function
+0x0037  IllegalRequestError: Slave reported illegal function
+0x0038  IllegalRequestError: Slave reported illegal function
+0x0039  IllegalRequestError: Slave reported illegal function
+0x003A  IllegalRequestError: Slave reported illegal function
+0x003B  IllegalRequestError: Slave reported illegal function
+0x003C  IllegalRequestError: Slave reported illegal function
+0x003D  IllegalRequestError: Slave reported illegal function
+0x003E  IllegalRequestError: Slave reported illegal function
+0x003F  IllegalRequestError: Slave reported illegal function
+0x0040  IllegalRequestError: Slave reported illegal function
