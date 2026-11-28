@@ -450,6 +450,15 @@ struct RejRig : Rig {
     PsuOtaApi api{svc, [this]() { return &rej; }};
     RejRig() { eng.rejected = &rej; }                        // the engine (like the library) knows the same list
 };
+void test_the_loop_task_has_16_kb_of_stack_and_reports_its_headroom() {
+    // A forced OTA update runs the manifest check (TLS + Ed25519) synchronously inside the console/MCP call, a few frames deeper
+    // than `ota check`: on the default 8 KB loopTask it intermittently hit a stack protection fault (bench, 2026-11-28).
+    const std::string m = readFile("src/main.cpp");
+    TEST_ASSERT_TRUE_MESSAGE(has(m, "#define PSU_LOOP_STACK (16 * 1024)"), "16 KB by default");
+    TEST_ASSERT_TRUE_MESSAGE(has(m, "SET_LOOP_TASK_STACK_SIZE(PSU_LOOP_STACK);"), "applied to the Arduino loop task");
+    TEST_ASSERT_TRUE_MESSAGE(has(m, "uxTaskGetStackHighWaterMark(nullptr)"), "the status line reports the loop stack headroom");
+}
+
 void test_ota_status_lists_the_rejected_versions_only_when_there_are_some() {
     RejRig r;
     char a[768], b[768];
@@ -829,6 +838,7 @@ int main() {
     RUN_TEST(test_output_switched_on_between_the_request_and_the_loop_is_still_refused);
     RUN_TEST(test_after_an_update_reboot_the_image_is_confirmed_only_with_everything_up);
     RUN_TEST(test_forced_failure_rolls_back_through_the_service);
+    RUN_TEST(test_the_loop_task_has_16_kb_of_stack_and_reports_its_headroom);
     RUN_TEST(test_ota_status_lists_the_rejected_versions_only_when_there_are_some);
     RUN_TEST(test_ota_status_with_the_longest_rejected_list_fits_the_768_byte_tool_buffer);
     RUN_TEST(test_ota_status_too_small_buffer_is_zero_never_truncated_json);

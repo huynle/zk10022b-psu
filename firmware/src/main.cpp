@@ -148,6 +148,13 @@ static void build() {
 }
 
 // ============================================================================ Arduino entry points
+// A forced OTA update runs the manifest check (TLS + Ed25519) inside the console/MCP call: the default 8 KB loop stack overflowed
+// intermittently (stack protection fault, bench 2026-11-28). 16 KB costs 8 KB of heap; `stk=` in the status line is the headroom left.
+#ifndef PSU_LOOP_STACK
+#define PSU_LOOP_STACK (16 * 1024)
+#endif
+SET_LOOP_TASK_STACK_SIZE(PSU_LOOP_STACK);
+
 void setup() {
     registerPsuProduct();
     DeviceHooks h;
@@ -163,7 +170,8 @@ void setup() {
     h.statusLineMiddle = []() {
         PsuStatus s = gCtl->status();
         char b[96];
-        snprintf(b, sizeof b, " link=%d out=%d v=%.2f i=%.2f fault=%d", s.link_ok, s.output_on, s.v_out, s.i_out, s.fault);
+        snprintf(b, sizeof b, " link=%d out=%d v=%.2f i=%.2f fault=%d stk=%u", s.link_ok, s.output_on, s.v_out, s.i_out, s.fault,
+                 (unsigned)uxTaskGetStackHighWaterMark(nullptr));   // bytes of loop stack never used since boot
         return std::string(b);
     };
     h.consoleStatusLine = []() {
