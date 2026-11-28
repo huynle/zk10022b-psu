@@ -58,6 +58,17 @@ versions, `dev` is selectable when the product opts in (the PSU does in `esp32c3
 in `DeviceBoard` (the PSU's LED stays "none" by default, configurable by `PSU_LED_PIN` / `PSU_LED_KIND`), and it lowers the WiFi TX power to 11 dBm
 during OTA downloads (library default, kept). Details: `esp32-implementation-notes.md` "fw 0.4.3" and `ota.md`.
 
+## fw 0.4.4: esp-device-core 0.6.1
+
+The pin moved to `794b5e3` (0.6.1):
+- `provision {json}` (0.6.0): a flash page (or a script) sets a unit up in one USB console line, all or nothing, with a JSON reply that never
+  contains a value (contract: esp-device-core `docs/integration.md` "Provisioning over USB"). The PSU refuses it like an update while the output is
+  on, a job runs or a lease is active (`DeviceHooks::provisionRefusal` -> `PsuOtaHooks::canUpdateNow`). The console RX buffer holds the 1024-char line.
+- MQTT returns after a low-memory shed without a reboot (0.6.1, D24): the TLS start rule follows mbedTLS's two 16717 B record buffers (largest
+  block >= 18432 B, free >= 72000 B, plus a short probe that both buffers fit), with one log line on shed and on resume. Found on lab-psu (fw 0.4.3):
+  MQTT was shed at a 7.2 KB largest block and could never restart (21.5 KB block < the old 24 KB rule) until a power cycle.
+- The PSU's loop stack is 12 KB (was 16 KB in fw 0.4.3; measured peak 8212 B on a forced update, 4076 B left): 4 KB more heap for the two TLS sessions.
+
 ## Known differences
 
 - The binary grew by 33,072 B (1,589,824 -> 1,622,896, +2.1%) and static RAM shrank by 80 B (49,272 -> 49,192): the generic layers use virtual functions, `std::function` hooks and the registry, which

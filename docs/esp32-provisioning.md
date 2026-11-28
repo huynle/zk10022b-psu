@@ -18,6 +18,10 @@ Fields: device_name (default `psu-<last 4 hex of MAC>`; charset [a-z0-9-], 1..32
 - Safety interaction: entering provisioning or factory reset must NOT change the supply state, except that factory reset first writes the verified OFF sequence (best effort) before erasing. Provisioning mode does not start the tunnel/MQTT.
 
 ## 3. USB console (USB-CDC serial; line parser is pure logic in lib/psu_core and unit-tested)
+
+fw 0.4.4: `provision {json}` sets every field in one line (all or nothing, JSON reply without values; refused while the output is on, a job runs
+or a lease is active). It is what the fw.huynle.com flash page sends after flashing; contract in esp-device-core `docs/integration.md`
+"Provisioning over USB".
 Commands: `help`, `status`, `show` (masked), `set <key> <value>` (keys = config fields), `save` (validate then persist; errors listed, nothing saved on error), `wifi <ssid> <pass>`, `gateway <host> [port]`, `token <mgt_...>`, `mqtt <host> [port] [user] [pass]`, `mqtt off`, `name <device_name>`, `limits <vmax> <imax> [pmax watts]`, `pin`, `portal` (start setup AP 600 s), `ota status|check|update <version>` (fw 0.4.0: signed pull OTA, `update` only with the exact version `ota check` found; see `ota.md`), `reboot`, `factory-reset` (requires the user to type `factory-reset CONFIRM <device_name>`). Unknown command -> helpful error. Input lines over 256 chars rejected. Secrets typed on the console are never echoed back or stored in command history/log lines.
 
 ## 4. SoftAP captive portal (firmware glue small; request parsing/validation/render logic pure and tested)

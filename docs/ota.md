@@ -68,7 +68,7 @@ re-signed or re-hosted:
 
 - `ota_check` answers `code: "rejected"` (an error result with a `hint` that explains `force`);
 - `ota_update {"version":"<that version>"}` answers `code: "rejected"`, `detail: "<version> failed here before (rolled back)"`;
-- `ota_status` lists them: `"rejected":["0.4.4-rollbacktest"]` (only present when the list is not empty, oldest first); since fw 0.4.3 the console
+- `ota_status` lists them: `"rejected":["0.4.5-rollbacktest"]` (only present when the list is not empty, oldest first); since fw 0.4.3 the console
   `ota status` shows the same list;
 - a newer release is offered and installs as usual, and a confirmed install forgets every remembered version <= the installed one.
 
@@ -154,7 +154,7 @@ Do not edit the manifest after signing (the signature covers its exact bytes). `
 release has passed its self-test: later manifests below it are refused (`below_floor`); the floor only ever rises after a *confirmed* install, so a
 rolled-back release does not move it. Test on one unit first (`ota_check`, `ota_update`, then `ota_status` after the reboot shows `ok|none|0.4.3`), then let others follow.
 
-### Release checklist (fw 0.4.3)
+### Release checklist (fw 0.4.4)
 
 1. `pio test -e native` and `pio test -e native-ota` pass (they include `test_public` and the per-flavour key-table tests).
 2. `sh scripts/check_public.sh` exits 0 (the repository is public).
@@ -178,26 +178,26 @@ configuration (WiFi, token, limits) survives an app-only flash. Settings added i
 
 ## Rollback test (`esp32c3-rollbacktest`)
 
-`pio run -e esp32c3-rollbacktest` builds an image whose self-test **always fails** (`PSU_OTA_SELFTEST_FORCE_FAIL=1`), version `0.4.4-rollbacktest` (a
+`pio run -e esp32c3-rollbacktest` builds an image whose self-test **always fails** (`PSU_OTA_SELFTEST_FORCE_FAIL=1`), version `0.4.5-rollbacktest` (a
 prerelease: newer than the 0.4.3 release, and never mistaken for a real 0.4.4; it was `0.4.3-rollbacktest` in fw 0.4.2 and `0.4.2-rollbacktest` up to fw 0.4.1). It proves on real hardware that a bad image rolls back. The flag is reachable only
 from that env: `config.h` stops the build (`#error`) if it is set without `PSU_ROLLBACKTEST_ENV`, and a native test fails if any other env in
 `platformio.ini` mentions it. Never publish it to `stable`.
 
 1. Pick one test unit. `set ota_channel beta`, `save`, `reboot`.
-2. Build the rollback image, make a manifest for **channel `beta`** (`--channel beta --version 0.4.4-rollbacktest`), and sign and publish it like a release (step 3 above) on channel `beta`.
-3. `ota check` → `0.4.4-rollbacktest` available. Output off. `ota update 0.4.4-rollbacktest`.
+2. Build the rollback image, make a manifest for **channel `beta`** (`--channel beta --version 0.4.5-rollbacktest`), and sign and publish it like a release (step 3 above) on channel `beta`.
+3. `ota check` → `0.4.5-rollbacktest` available. Output off. `ota update 0.4.5-rollbacktest`.
 4. Expect: download, reboot into the test image, its self-test fails on the first pass, the unit reboots by itself into 0.4.3.
-   `ota status`: `current_version 0.4.3`, `last_result {"kind":"rolled_back","reason":"self_test_failed","version":"0.4.4-rollbacktest"}`.
-   Since 0.4.2 also: `ota_check` now answers `rejected` for it, and `ota_status` shows `"rejected":["0.4.4-rollbacktest"]`.
+   `ota status`: `current_version 0.4.3`, `last_result {"kind":"rolled_back","reason":"self_test_failed","version":"0.4.5-rollbacktest"}`.
+   Since 0.4.2 also: `ota_check` now answers `rejected` for it, and `ota_status` shows `"rejected":["0.4.5-rollbacktest"]`.
 5. Back to normal: `set ota_channel stable`, `save`, `reboot`. Remove the test manifest from the `beta` channel.
 6. Running the test again with the same version is refused (`rejected`). Since fw 0.4.3 either retry it on purpose
-   (`ota update 0.4.4-rollbacktest force`, output off) or build a new prerelease, e.g. `-DPSU_FW_VERSION=\"0.4.4-rollbacktest.2\"`
+   (`ota update 0.4.5-rollbacktest force`, output off) or build a new prerelease, e.g. `-DPSU_FW_VERSION=\"0.4.5-rollbacktest.2\"`
    (still newer than 0.4.3; the native test checks it stays a newer prerelease).
 
 Optional second case (the 180 s deadline): publish a normal build and `ota_update` it while the supply's serial cable is unplugged (or the gateway unreachable); after
 180 s the unit rolls back with `self_test_timeout`.
 
-## Bench build (`esp32c3-bench`, fw 0.4.3)
+## Bench build (`esp32c3-bench`, fw 0.4.3; after the 0.4.4 release bench images are `0.4.5-dev.N`)
 
 **Version.** A bench image is always versioned `X.Y.Z-dev.N`, taken from the build: `FW_VERSION=0.4.3-dev.1 pio run -e esp32c3-bench`
 (the fleet builder exports the requested version). It does not compile with anything else (`lib/psu_core/fw_version.h`): a bench unit
