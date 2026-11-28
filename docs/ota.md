@@ -3,7 +3,7 @@
 The unit updates itself from `https://fw.huynle.com` when the owner asks (`ota_check`, then `ota_update`). It uses the shared
 library **esp-fleet-ota** (https://github.com/huynle/esp-fleet-ota, pinned to commit
 `ecf779377e5a232b3ecf6b68fea16140a3db7100` in `firmware/platformio.ini` since fw 0.4.3: the same code as `80a45a7` (fw 0.4.2), plus the published dev key
-`keys/esp-fleet-ota-dev-v1.pem`; 0.4.0/0.4.1 used `2adb81a`). The OTA service, the tools and the console around it are esp-device-core's (`5e13e26`, 0.5.1, since fw 0.4.3). The library owns the manifest, signature, download,
+`keys/esp-fleet-ota-dev-v1.pem`; 0.4.0/0.4.1 used `2adb81a`). The OTA service, the tools and the console around it are esp-device-core's (`2e72067`, 0.5.2, since fw 0.4.3). The library owns the manifest, signature, download,
 write and rollback logic; this repository adds the PSU policy around it (`firmware/lib/psu_core/ota_logic.*`). The library's
 own docs (`docs/design.md`, `docs/integration.md`, `docs/release.md`) are the reference for the protocol.
 

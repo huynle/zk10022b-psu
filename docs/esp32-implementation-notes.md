@@ -216,7 +216,7 @@ library, plus esp-fleet-ota's rejected list); flash 1,539,435 -> 1,563,057 B; `f
 
 ## fw 0.4.3: force, the bench flavour (dev channel + dev key), identify, platform pin
 
-Library pins: esp-device-core `5e13e26` (0.5.1), esp-fleet-ota `ecf7793` (code identical to `80a45a7`, adds `keys/esp-fleet-ota-dev-v1.pem`).
+Library pins: esp-device-core `2e72067` (0.5.2), esp-fleet-ota `ecf7793` (code identical to `80a45a7`, adds `keys/esp-fleet-ota-dev-v1.pem`).
 Platform pinned to pioarduino `55.03.312` for every ESP env. Safety behaviour, limits (125 V / 22 A / 1500 W, the Vin limit), leases, cutoffs,
 jobs, the OTA refusal rules (output on / job / lease) and the NVS layout are unchanged; `test_registry` still loads the 0.4.1 flash image and
 writes it back identically.

@@ -53,7 +53,7 @@ gets the `device_logs` tool and the 4 KB console log ring (the PSU prints throug
 
 ## fw 0.4.3: esp-device-core 0.5.1
 
-The pin moved to `5e13e26` (0.5.1): `ota_update` takes `force` (the PSU's `PsuOtaApi` passes it through), the console `ota status` shows the rejected
+The pin moved to `2e72067` (0.5.2): `ota_update` takes `force` (the PSU's `PsuOtaApi` passes it through), the console `ota status` shows the rejected
 versions, `dev` is selectable when the product opts in (the PSU does in `esp32c3-bench` only), the runtime registers `identify` and accepts the LED kind
 in `DeviceBoard` (the PSU's LED stays "none" by default, configurable by `PSU_LED_PIN` / `PSU_LED_KIND`), and it lowers the WiFi TX power to 11 dBm
 during OTA downloads (library default, kept). Details: `esp32-implementation-notes.md` "fw 0.4.3" and `ota.md`.
