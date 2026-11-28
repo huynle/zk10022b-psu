@@ -149,9 +149,10 @@ static void build() {
 
 // ============================================================================ Arduino entry points
 // A forced OTA update runs the manifest check (TLS + Ed25519) inside the console/MCP call: the default 8 KB loop stack overflowed
-// intermittently (stack protection fault, bench 2026-11-28). 16 KB costs 8 KB of heap; `stk=` in the status line is the headroom left.
+// intermittently (stack protection fault, bench 2026-11-28; measured peak 8196 B). fw 0.4.3 used 16 KB, which cost the heap that let MQTT
+// be shed and stay down on lab-psu; fw 0.4.4: 12 KB (~4 KB headroom). `stk=` in the status line is the headroom left.
 #ifndef PSU_LOOP_STACK
-#define PSU_LOOP_STACK (16 * 1024)
+#define PSU_LOOP_STACK (12 * 1024)
 #endif
 SET_LOOP_TASK_STACK_SIZE(PSU_LOOP_STACK);
 
@@ -167,6 +168,10 @@ void setup() {
     h.faulted = []() { PsuStatus s = gCtl->status(); return s.fault != 0 || !s.link_ok; };
     h.beforeFactoryReset = []() { gCtl->outputOff(); };         // verified OFF sequence, best effort
     h.beforeLanOta = []() { gCtl->outputOff(); };               // never leave the output on across a firmware update
+    h.provisionRefusal = []() {                                 // `provision {json}` over USB: refused like an update (output on, job, lease)
+        char why[48];
+        return gOtaHooks.canUpdateNow(why, sizeof why) ? std::string() : std::string(why);
+    };
     h.statusLineMiddle = []() {
         PsuStatus s = gCtl->status();
         char b[96];

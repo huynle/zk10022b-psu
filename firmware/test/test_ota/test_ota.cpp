@@ -450,13 +450,23 @@ struct RejRig : Rig {
     PsuOtaApi api{svc, [this]() { return &rej; }};
     RejRig() { eng.rejected = &rej; }                        // the engine (like the library) knows the same list
 };
-void test_the_loop_task_has_16_kb_of_stack_and_reports_its_headroom() {
+void test_the_loop_task_has_12_kb_of_stack_and_reports_its_headroom() {
     // A forced OTA update runs the manifest check (TLS + Ed25519) synchronously inside the console/MCP call, a few frames deeper
     // than `ota check`: on the default 8 KB loopTask it intermittently hit a stack protection fault (bench, 2026-11-28).
     const std::string m = readFile("src/main.cpp");
-    TEST_ASSERT_TRUE_MESSAGE(has(m, "#define PSU_LOOP_STACK (16 * 1024)"), "16 KB by default");
+    // fw 0.4.4: 16 -> 12 KB. The measured peak is 8196 B (forced update); 16 KB cost the heap that let MQTT be shed and never come back
+    // on lab-psu (only ~37 KB free with two TLS sessions). 12 KB keeps ~4 KB headroom, watched via stk= in the status line.
+    TEST_ASSERT_TRUE_MESSAGE(has(m, "#define PSU_LOOP_STACK (12 * 1024)"), "12 KB by default");
     TEST_ASSERT_TRUE_MESSAGE(has(m, "SET_LOOP_TASK_STACK_SIZE(PSU_LOOP_STACK);"), "applied to the Arduino loop task");
     TEST_ASSERT_TRUE_MESSAGE(has(m, "uxTaskGetStackHighWaterMark(nullptr)"), "the status line reports the loop stack headroom");
+}
+
+void test_provisioning_is_refused_like_an_update_while_the_output_is_on_a_job_runs_or_a_lease_is_active() {
+    // esp-device-core 0.6.0 `provision {json}` (USB setup from a flash page) asks DeviceHooks::provisionRefusal first. The PSU uses the
+    // same rule as an OTA update (output on, job, lease -> refused with that reason): one place decides, host-tested in canUpdateNow.
+    const std::string m = readFile("src/main.cpp");
+    TEST_ASSERT_TRUE_MESSAGE(has(m, "h.provisionRefusal = []() {"), "the hook is set");
+    TEST_ASSERT_TRUE_MESSAGE(has(m, "gOtaHooks.canUpdateNow(why, sizeof why)"), "through the OTA refusal rule");
 }
 
 void test_ota_status_lists_the_rejected_versions_only_when_there_are_some() {
@@ -642,10 +652,10 @@ static std::string iniSection(const std::string& ini, const std::string& name) {
     size_t b = ini.find("\n[", a + 1);
     return ini.substr(a, b == std::string::npos ? std::string::npos : b - a);
 }
-void test_firmware_version_is_semver_0_4_3() {
+void test_firmware_version_is_semver_0_4_4() {
     fota::SemVer v;
     TEST_ASSERT_TRUE_MESSAGE(fota::parseSemVer(PSU_FW_VERSION, v), "the library refuses every check with running_version_invalid otherwise");
-    TEST_ASSERT_EQUAL_STRING("0.4.3", PSU_FW_VERSION);
+    TEST_ASSERT_EQUAL_STRING("0.4.4", PSU_FW_VERSION);
 }
 void test_rollbacktest_version_is_a_newer_prerelease_that_is_never_a_release() {
     std::string ini = readFile("platformio.ini");
@@ -659,14 +669,14 @@ void test_rollbacktest_version_is_a_newer_prerelease_that_is_never_a_release() {
     TEST_ASSERT_TRUE_MESSAGE(fota::compareVersions(ver.c_str(), PSU_FW_VERSION, cmp), ver.c_str());
     TEST_ASSERT_TRUE_MESSAGE(cmp > 0, "must be newer than the running release so the library accepts it");
     TEST_ASSERT_TRUE(has(ver, "rollbacktest"));
-    TEST_ASSERT_EQUAL_STRING("0.4.4-rollbacktest", ver.c_str());
+    TEST_ASSERT_EQUAL_STRING("0.4.5-rollbacktest", ver.c_str());
     fota::SemVer sv; fota::parseSemVer(ver.c_str(), sv);
     TEST_ASSERT_TRUE_MESSAGE(sv.pre[0] != 0, "a prerelease, so it can never be mistaken for a real release");
 }
 void test_library_is_pinned_to_the_exact_commit() {
     std::string env = iniSection(readFile("platformio.ini"), "env");
     TEST_ASSERT_TRUE(has(env, "https://github.com/huynle/esp-fleet-ota.git#ecf779377e5a232b3ecf6b68fea16140a3db7100"));
-    TEST_ASSERT_TRUE(has(readFile("platformio.ini"), "\n[device_core]\nlib = https://github.com/huynle/esp-device-core.git#2e72067945bc5bad5e7377b26095124236e2e05a\n"));
+    TEST_ASSERT_TRUE(has(readFile("platformio.ini"), "\n[device_core]\nlib = https://github.com/huynle/esp-device-core.git#b18e697d78993a2810d8ce7be3179bfdec406ccd\n"));
 }
 // The pioarduino `stable` URL moves (61.04.00 lacks mbedtls/sha256.h): every ESP env builds with the exact 55.03.312 release (esp-device-core D19).
 void test_every_esp32_env_pins_the_platform_release() {
@@ -838,7 +848,8 @@ int main() {
     RUN_TEST(test_output_switched_on_between_the_request_and_the_loop_is_still_refused);
     RUN_TEST(test_after_an_update_reboot_the_image_is_confirmed_only_with_everything_up);
     RUN_TEST(test_forced_failure_rolls_back_through_the_service);
-    RUN_TEST(test_the_loop_task_has_16_kb_of_stack_and_reports_its_headroom);
+    RUN_TEST(test_the_loop_task_has_12_kb_of_stack_and_reports_its_headroom);
+    RUN_TEST(test_provisioning_is_refused_like_an_update_while_the_output_is_on_a_job_runs_or_a_lease_is_active);
     RUN_TEST(test_ota_status_lists_the_rejected_versions_only_when_there_are_some);
     RUN_TEST(test_ota_status_with_the_longest_rejected_list_fits_the_768_byte_tool_buffer);
     RUN_TEST(test_ota_status_too_small_buffer_is_zero_never_truncated_json);
@@ -859,7 +870,7 @@ int main() {
     RUN_TEST(test_the_dev_channel_and_the_dev_key_hang_on_the_same_bench_marker);
     RUN_TEST(test_dev_key_image_check_finds_the_key_in_a_binary_and_its_absence);
     RUN_TEST(test_the_led_defaults_to_none_and_is_configurable_by_build_flags);
-    RUN_TEST(test_firmware_version_is_semver_0_4_3);
+    RUN_TEST(test_firmware_version_is_semver_0_4_4);
     RUN_TEST(test_rollbacktest_version_is_a_newer_prerelease_that_is_never_a_release);
     RUN_TEST(test_library_is_pinned_to_the_exact_commit);
     RUN_TEST(test_every_esp32_env_pins_the_platform_release);

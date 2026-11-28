@@ -526,7 +526,7 @@ void test_psu_info_caps_include_the_power_cap() {
     TEST_ASSERT_DOUBLE_WITHIN(1e-4, 125.0, structured(r)["config"]["caps"]["max_v_set"].as<double>());
     TEST_ASSERT_DOUBLE_WITHIN(1e-4, 22.0, structured(r)["config"]["caps"]["max_i_set"].as<double>());
 }
-void test_firmware_version_is_0_4_3() { TEST_ASSERT_EQUAL_STRING("0.4.3", PSU_FW_VERSION); }
+void test_firmware_version_is_0_4_4() { TEST_ASSERT_EQUAL_STRING("0.4.4", PSU_FW_VERSION); }
 
 // ---- regression tests added from mutation checks (M17, M29, M30b)
 void test_ramp_step_with_an_unreadable_vin_ends_the_run_with_a_verified_off() {
@@ -616,7 +616,7 @@ int main() {
     RUN_TEST(test_psu_limits_is_live_and_null_when_the_link_is_down);
     RUN_TEST(test_mcp_error_codes_vin_limited_and_over_power_and_nothing_written);
     RUN_TEST(test_psu_info_caps_include_the_power_cap);
-    RUN_TEST(test_firmware_version_is_0_4_3);
+    RUN_TEST(test_firmware_version_is_0_4_4);
     RUN_TEST(test_ramp_step_with_an_unreadable_vin_ends_the_run_with_a_verified_off);
     RUN_TEST(test_start_cutoff_max_voltage_range_follows_the_cap_plus_one_volt);
     RUN_TEST(test_charge_vin_and_power_are_checked_after_the_protection_tightening_too);
