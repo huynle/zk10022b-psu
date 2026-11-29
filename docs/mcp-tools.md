@@ -163,6 +163,13 @@ Refused with an `isError` result `{started:false, code, error, detail?}`: `versi
 ### device_logs (read, fw 0.4.2, registered by esp-device-core)
 Input: `{lines?: 1..200 (default 50), since?: seq >= 0}`. The device's recent console lines (boot, WiFi, tunnel, MQTT, OTA, the 5 s status line and the PSU's own lines) from a static 4 KB ring, oldest first: `{first_seq, latest_seq, dropped, more, restarted, lines[{seq, ms, text}]}`. Poll with `since` = the last `seq` you got. Secrets (token, passwords, PIN) are masked before a line is stored. Contract: esp-device-core `docs/integration.md` "Debugging without a cable". The sim registers it too and logs its own `[sim]` lines.
 
+### config_get (read) / config_set (write), fw 0.4.5, registered by esp-device-core
+
+`config_get` lists every setting (secrets as `set`/`unset`, never a value) with the running `config_hash` (= the status `config_hash`) and the
+saved one. `config_set {changes:{key:value}, expect_config_hash}` changes only the remote-settable core keys listed in `device-core.md`
+("fw 0.4.5"), all or nothing; `ota_auto`/`ota_interval_h` apply at once, the others after a reboot (`restart_required`). It never reboots.
+Gateway policy: `config_get` allow, `config_set` always ask the owner. Contract and replies: esp-device-core `docs/integration.md` "Remote settings".
+
 ### identify (read, fw 0.4.3, registered by esp-device-core)
 Input: `{seconds?: 1..60 (default 10)}`. Blinks the board's LED (three fast blinks, a pause) for that long and prints `[identify] <device_id> <device_name> for <n> s` on the console (and in `device_logs`). Changes no setting and no output but the LED (`readOnlyHint`, closed world). The PSU's default build has **no LED** (`PSU_LED_PIN -1`, the controller board's LED is unknown), so it answers `{blinking:false, reason:"no LED on this board", device_id, device_name}`; with an LED configured: `{blinking:true, seconds, led_kind, device_id, device_name}`. `seconds` out of range: `isError`, code `bad_argument`. LED build flags: `ota.md` "Finding a unit". The sim registers it too (no LED).
 

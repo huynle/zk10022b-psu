@@ -192,7 +192,7 @@
 #define PSU_BOARD "esp32-c3-devkitm-1"
 #endif
 #ifndef PSU_FW_VERSION
-#define PSU_FW_VERSION "0.4.4"      // MUST be valid semver and equal the release manifest version (esp-fleet-ota)
+#define PSU_FW_VERSION "0.4.5"      // MUST be valid semver and equal the release manifest version (esp-fleet-ota)
 #endif
 
 // ---- Signed pull OTA (esp-fleet-ota, docs/ota.md) ----

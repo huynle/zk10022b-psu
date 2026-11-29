@@ -1,6 +1,8 @@
 // The PSU's settings in the esp-device-core registry: the flash layout fw 0.4.1 wrote must still load and be written back unchanged, and
 // the safety limits must be impossible to change remotely.
 #include <unity.h>
+#include <set>
+#include <string>
 #include <map>
 #include <string>
 #include <vector>
@@ -122,9 +124,22 @@ void test_the_safety_limits_are_safety_settings_and_never_remote_settable() {
         TEST_ASSERT_TRUE_MESSAGE(c == before, k);
     }
 }
-void test_no_psu_setting_at_all_is_remote_settable_yet() {
-    DeviceConfig c;
-    for (const SettingDef& d : deviceRegistry().all()) TEST_ASSERT_FALSE_MESSAGE(d.remote_settable, d.key);
+void test_exactly_the_approved_core_settings_are_remote_settable_and_no_psu_setting() {
+    // fw 0.4.5 (esp-device-core 0.7.0 D25, esp-fleet decision df4qjyko B): config_set may change ONLY these core keys, behind one owner
+    // approval in the gateway. Every PSU setting (the limits are safety) and every secret, gateway or identity key stays local.
+    const std::set<std::string> want = {"mqtt_enabled", "mqtt_host", "mqtt_port", "ota_auto", "ota_interval_h", "ota_channel"};
+    std::set<std::string> got;
+    for (const SettingDef& d : deviceRegistry().all()) {
+        if (!deviceRegistry().isRemoteSettable(d.key)) continue;
+        got.insert(d.key);
+        TEST_ASSERT_FALSE_MESSAGE(d.secret, d.key);
+        TEST_ASSERT_FALSE_MESSAGE(d.safety, d.key);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(got == want, "the remote-settable set changed: review it with the owner first");
+    DeviceConfig c, before;
+    std::string err;
+    TEST_ASSERT_FALSE(deviceRegistry().applyRemote(c, "ota_channel", "dev", err));      // remotely stable|beta only, even on a bench build
+    TEST_ASSERT_TRUE(c == before);
 }
 void test_an_invalid_limit_keeps_the_unit_in_setup_mode() {
     DeviceConfig c = makeDefaultConfig("1a2b", "12345678");
@@ -160,7 +175,7 @@ int main() {
     RUN_TEST(test_the_psu_settings_are_registered_in_the_documented_order_with_their_nvs_keys);
     RUN_TEST(test_every_registered_default_equals_a_fresh_device_config);
     RUN_TEST(test_the_safety_limits_are_safety_settings_and_never_remote_settable);
-    RUN_TEST(test_no_psu_setting_at_all_is_remote_settable_yet);
+    RUN_TEST(test_exactly_the_approved_core_settings_are_remote_settable_and_no_psu_setting);
     RUN_TEST(test_an_invalid_limit_keeps_the_unit_in_setup_mode);
     RUN_TEST(test_the_product_names_reach_the_generic_layers);
     RUN_TEST(test_the_status_identity_names_the_product_and_the_manifest_board);

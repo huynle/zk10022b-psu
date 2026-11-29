@@ -652,10 +652,10 @@ static std::string iniSection(const std::string& ini, const std::string& name) {
     size_t b = ini.find("\n[", a + 1);
     return ini.substr(a, b == std::string::npos ? std::string::npos : b - a);
 }
-void test_firmware_version_is_semver_0_4_4() {
+void test_firmware_version_is_semver_0_4_5() {
     fota::SemVer v;
     TEST_ASSERT_TRUE_MESSAGE(fota::parseSemVer(PSU_FW_VERSION, v), "the library refuses every check with running_version_invalid otherwise");
-    TEST_ASSERT_EQUAL_STRING("0.4.4", PSU_FW_VERSION);
+    TEST_ASSERT_EQUAL_STRING("0.4.5", PSU_FW_VERSION);
 }
 void test_rollbacktest_version_is_a_newer_prerelease_that_is_never_a_release() {
     std::string ini = readFile("platformio.ini");
@@ -669,14 +669,14 @@ void test_rollbacktest_version_is_a_newer_prerelease_that_is_never_a_release() {
     TEST_ASSERT_TRUE_MESSAGE(fota::compareVersions(ver.c_str(), PSU_FW_VERSION, cmp), ver.c_str());
     TEST_ASSERT_TRUE_MESSAGE(cmp > 0, "must be newer than the running release so the library accepts it");
     TEST_ASSERT_TRUE(has(ver, "rollbacktest"));
-    TEST_ASSERT_EQUAL_STRING("0.4.5-rollbacktest", ver.c_str());
+    TEST_ASSERT_EQUAL_STRING("0.4.6-rollbacktest", ver.c_str());
     fota::SemVer sv; fota::parseSemVer(ver.c_str(), sv);
     TEST_ASSERT_TRUE_MESSAGE(sv.pre[0] != 0, "a prerelease, so it can never be mistaken for a real release");
 }
 void test_library_is_pinned_to_the_exact_commit() {
     std::string env = iniSection(readFile("platformio.ini"), "env");
     TEST_ASSERT_TRUE(has(env, "https://github.com/huynle/esp-fleet-ota.git#ecf779377e5a232b3ecf6b68fea16140a3db7100"));
-    TEST_ASSERT_TRUE(has(readFile("platformio.ini"), "\n[device_core]\nlib = https://github.com/huynle/esp-device-core.git#794b5e36340235efcf3c544a07328f5e9fc22917\n"));
+    TEST_ASSERT_TRUE(has(readFile("platformio.ini"), "\n[device_core]\nlib = https://github.com/huynle/esp-device-core.git#99478c1de77d88b2a0923d6e73df15d80f6fc86b\n"));
 }
 // The pioarduino `stable` URL moves (61.04.00 lacks mbedtls/sha256.h): every ESP env builds with the exact 55.03.312 release (esp-device-core D19).
 void test_every_esp32_env_pins_the_platform_release() {
@@ -870,7 +870,7 @@ int main() {
     RUN_TEST(test_the_dev_channel_and_the_dev_key_hang_on_the_same_bench_marker);
     RUN_TEST(test_dev_key_image_check_finds_the_key_in_a_binary_and_its_absence);
     RUN_TEST(test_the_led_defaults_to_none_and_is_configurable_by_build_flags);
-    RUN_TEST(test_firmware_version_is_semver_0_4_4);
+    RUN_TEST(test_firmware_version_is_semver_0_4_5);
     RUN_TEST(test_rollbacktest_version_is_a_newer_prerelease_that_is_never_a_release);
     RUN_TEST(test_library_is_pinned_to_the_exact_commit);
     RUN_TEST(test_every_esp32_env_pins_the_platform_release);

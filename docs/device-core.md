@@ -58,6 +58,13 @@ versions, `dev` is selectable when the product opts in (the PSU does in `esp32c3
 in `DeviceBoard` (the PSU's LED stays "none" by default, configurable by `PSU_LED_PIN` / `PSU_LED_KIND`), and it lowers the WiFi TX power to 11 dBm
 during OTA downloads (library default, kept). Details: `esp32-implementation-notes.md` "fw 0.4.3" and `ota.md`.
 
+## fw 0.4.5: esp-device-core 0.7.0
+
+The pin moved to `99478c1` (0.7.0): the runtime registers `config_get` and `config_set` (esp-device-core `docs/integration.md` "Remote
+settings", D25). Remotely changeable are exactly `mqtt_enabled`, `mqtt_host`, `mqtt_port`, `ota_auto`, `ota_interval_h` and `ota_channel`
+(`stable|beta` only); every PSU setting (the limits are safety settings), every secret and the gateway and identity keys stay console-only.
+`config_set` is all or nothing, guarded by `expect_config_hash`, and is meant to run behind one owner approval in the gateway.
+
 ## fw 0.4.4: esp-device-core 0.6.1
 
 The pin moved to `794b5e3` (0.6.1):
